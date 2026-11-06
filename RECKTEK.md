@@ -35,3 +35,9 @@ instruction set (246 of 348 files differed between AVX2 with FMA and plain scala
 
 `cargo test --test recktek` (lent threads give the same bytes as none for 3 efforts with and without alpha; many lanes without a host run in
 order; NaN quality; the quality curve equals `libm`'s; flat grey pictures with upsampling) and `cargo test --lib thread_pool`.
+
+Three of upstream's tests changed with the behaviour they check, all in `src/encode_image.rs`:
+
+* `srgb_linearization_uses_requested_threads` lends its own four threads: without a host the lanes run in order, and its barrier would wait forever.
+* `quality_nan_panics` became `quality_nan_stays_nan`.
+* `splines_join_crossed_grid_lines` asks for 18% saved instead of 20%: the scalar code and `libm` maths save 19.25% on that picture.
