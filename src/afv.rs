@@ -344,6 +344,8 @@ afv_flat!(afv3, afv3);
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn check_methods(methods: [AfvFn; 4]) {
@@ -634,7 +636,7 @@ mod tests {
     fn strided_input_matches_flat_input() {
         let mut flat = [0.0f32; 64];
         for (i, value) in flat.iter_mut().enumerate() {
-            *value = (i as f32 * 0.29).sin();
+            *value = (i as f32 * 0.29).sin_lm();
         }
         let mut strided = [f32::NAN; 8 * 13];
         for y in 0..8 {
@@ -649,3 +651,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -36,7 +36,6 @@ mod uhdr;
 
 #[allow(unused_imports)]
 pub(crate) use parse::{JpegError, parse_jpeg};
-use std::num::NonZeroUsize;
 
 use crate::util::EncodeError;
 use crate::{Orientation, Speed};
@@ -222,6 +221,8 @@ pub struct JpegTranscodeConfig {
     ///
     /// See [`Self::with_num_threads`].
     pub num_threads: usize,
+    /// Threads lent by the host (see [`crate::Parallel`]); none by default.
+    pub parallel: Option<crate::SharedParallel>,
     /// Optional Brotli implementation for JPEG reconstruction data and the
     /// Exif and XMP boxes.
     ///
@@ -258,9 +259,8 @@ impl Default for JpegTranscodeConfig {
     fn default() -> Self {
         Self {
             jpeg_reconstruction: true,
-            num_threads: std::thread::available_parallelism()
-                .unwrap_or(NonZeroUsize::new(1).unwrap())
-                .get(),
+            num_threads: 1,
+            parallel: None,
             brotli_compression: None,
             speed: Speed::default(),
         }
@@ -275,9 +275,15 @@ impl JpegTranscodeConfig {
         self
     }
 
-    /// Sets the number of worker threads, which does not affect the output.
+    /// Sets the most lanes the work is split into; no thread is started (see [`Self::with_parallel`]). The output does not depend on it.
     pub fn with_num_threads(mut self, threads: usize) -> Self {
         self.num_threads = threads.max(1);
+        self
+    }
+
+    /// Lends threads to the encode; the output does not depend on them.
+    pub fn with_parallel(mut self, parallel: Option<crate::SharedParallel>) -> Self {
+        self.parallel = parallel;
         self
     }
 
@@ -329,6 +335,7 @@ pub fn encode_jpeg_lossless_with_config(
         orientation,
         config.speed,
         config.num_threads,
+        config.parallel.clone(),
     )?;
 
     let reconstruction = if config.jpeg_reconstruction {

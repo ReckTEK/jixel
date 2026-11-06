@@ -771,7 +771,7 @@ fn compute_cmap_tile_rdo(
 
     // CfL is selected before coefficient coding but must see the frame's X/B
     // precision multipliers that coding will use.
-    let x_mul = 1.25f32.powf(quant.x_qm_scale as f32 - 2.0);
+    let x_mul = 1.25f32.powf_lm(quant.x_qm_scale as f32 - 2.0);
     let b_mul = ctx.b_qm_mul();
     for by in 0..blocks.height {
         for bx in 0..blocks.width {
@@ -988,7 +988,7 @@ pub(crate) fn refit_cmap_on_layout(
     let ytiles = ytox_map.ysize();
     let strategy = &dc_data.ac_strategy;
     let matrices = ctx.matrices();
-    let x_mul = 1.25f32.powf(x_qm_scale as f32 - 2.0);
+    let x_mul = 1.25f32.powf_lm(x_qm_scale as f32 - 2.0);
     let b_mul = ctx.b_qm_mul();
     let lambda = crate::group::rdoq_lambda(ctx.arbiter, 1.0);
     let chroma_weight = crate::group::chroma_rdoq_weight(distance);
@@ -1948,7 +1948,7 @@ pub(crate) fn choose_dc_steps(
             if v <= 0.0031308 {
                 12.92 * v
             } else {
-                1.055 * v.powf(1.0 / 2.4) - 0.055
+                1.055 * v.powf_lm(1.0 / 2.4) - 0.055
             }
         };
         let mut sum = 0.0f64;
@@ -2050,6 +2050,8 @@ pub(crate) fn validate_ytob_dc(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -2758,7 +2760,7 @@ mod tests {
             crate::group::DequantBias::DEFAULT[0],
         );
         let err = 3.0 - crate::group::DequantBias::DEFAULT[0].level_f32(3.0);
-        let coded = err * err + 0.03 * (CFL_NONZERO_BITS + CFL_MAGNITUDE_BITS * 3f32.log2());
+        let coded = err * err + 0.03 * (CFL_NONZERO_BITS + CFL_MAGNITUDE_BITS * 3f32.log2_lm());
         assert!((large - coded).abs() < 1e-4, "{large} vs {coded}");
         assert!(large < 9.0);
     }
@@ -3153,7 +3155,7 @@ mod tests {
         let mut rng = 12345u32;
         for y in 0..h {
             for x in 0..w {
-                let yv = (80.0 + 64.0 * (x as f32 * 0.15).sin() + 32.0 * (y as f32 * 0.13).sin())
+                let yv = (80.0 + 64.0 * (x as f32 * 0.15).sin_lm() + 32.0 * (y as f32 * 0.13).sin_lm())
                     .round() as i16;
                 let bv = (yv as f32 / 168.0).round_ties_even() as i16;
                 rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -3390,3 +3392,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

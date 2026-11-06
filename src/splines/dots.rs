@@ -234,7 +234,7 @@ fn quantized_y(level: i32) -> f32 {
     let scale = if (-126.0..=127.0).contains(&exponent) {
         fast_exp2(exponent)
     } else {
-        exponent.exp2()
+        exponent.exp2_lm()
     };
     Y0 * scale
 }
@@ -263,7 +263,7 @@ pub(crate) fn dot_params(sp: &QuantizedSpline) -> (Point<f32>, [f32; 3], f32) {
 
 /// Render reach, the spline renderer's rule.
 pub(crate) fn dot_reach(color: [f32; 3], sigma: f32) -> f32 {
-    let r = 0.1f32.ln() * 5.0;
+    let r = 0.1f32.ln_lm() * 5.0;
     let max_color = color.iter().fold(0.01f32, |m, c| m.max(c.abs()));
     (-2.0 * sigma * sigma * (r - dirty_log2f(max_color) * std::f32::consts::LN_2)).sqrt()
 }
@@ -866,6 +866,8 @@ pub(super) fn build_dot_patches_with_templates(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -877,7 +879,7 @@ mod tests {
                     for x in 0..64 {
                         let (dx, dy) = (x as f32 - 32.0, y as f32 - 32.0);
                         image.plane_row_mut(c, y)[x] = 0.6 + slope * (dx + dy * 0.5)
-                            - 0.12 * (-0.5 * (dx * dx + dy * dy) / 0.64).exp();
+                            - 0.12 * (-0.5 * (dx * dx + dy * dy) / 0.64).exp_lm();
                     }
                 }
             }
@@ -900,7 +902,7 @@ mod tests {
         let mut targets: [Vec<f32>; 3] = std::array::from_fn(|_| Vec::new());
         for dy in -r..=r {
             for dx in -r..=r {
-                let value = -0.1 * (-0.5 * (dx * dx + dy * dy) as f32 / 0.81).exp();
+                let value = -0.1 * (-0.5 * (dx * dx + dy * dy) as f32 / 0.81).exp_lm();
                 for t in &mut targets {
                     t.push(value);
                 }
@@ -1087,7 +1089,7 @@ mod tests {
                 for y in cy - 4..=cy + 4 {
                     for x in cx - 4..=cx + 4 {
                         let d2 = (x as f32 - cx as f32).powi(2) + (y as f32 - cy as f32).powi(2);
-                        let v = polarity * 0.15 * (-0.5 * d2 / 0.64).exp();
+                        let v = polarity * 0.15 * (-0.5 * d2 / 0.64).exp_lm();
                         for c in [1, 2] {
                             image.plane_row_mut(c, y)[x] += v;
                         }
@@ -1142,7 +1144,7 @@ mod tests {
     #[test]
     fn quantized_y_matches_exp2_including_extreme_levels() {
         for level in -300..=300 {
-            let expected = Y0 * (level as f32 / Y_LEVELS_PER_OCTAVE).exp2();
+            let expected = Y0 * (level as f32 / Y_LEVELS_PER_OCTAVE).exp2_lm();
             assert_eq!(quantized_y(level).to_bits(), expected.to_bits(), "{level}");
         }
     }
@@ -1191,3 +1193,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

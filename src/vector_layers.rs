@@ -68,7 +68,7 @@ pub(crate) fn coverage_steps(distance: f32) -> u32 {
 /// Size of the band frame relative to its size at 16 levels: measured
 /// 0.39 at 2 levels, 0.60 at 5, 0.72 at 8, 0.82 at 10.
 pub(crate) fn band_bytes_ratio(steps: u32) -> f64 {
-    ((steps.max(1) as f64).log2() + 1.0) / 5.0
+    ((steps.max(1) as f64).log2_lm() + 1.0) / 5.0
 }
 
 /// Bytes the VarDCT encode of the same image would take at `distance`,
@@ -81,7 +81,7 @@ pub(crate) const VARDCT_BYTES_MARGIN: f64 = 1.39;
 pub(crate) fn vardct_bytes(rgb: &[u8], width: usize, height: usize, distance: f32) -> f64 {
     let px = rgb.as_chunks::<3>().0;
     let d = distance.max(0.1);
-    let cost: [f32; 256] = std::array::from_fn(|v| (1.0 + v as f32 / (4.0 * d)).log2());
+    let cost: [f32; 256] = std::array::from_fn(|v| (1.0 + v as f32 / (4.0 * d)).log2_lm());
     let step = |a: [u8; 3], b: [u8; 3]| {
         cost[(0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap() as usize] as f64
     };
@@ -98,7 +98,7 @@ pub(crate) fn vardct_bytes(rgb: &[u8], width: usize, height: usize, distance: f3
             }
         }
     }
-    1.16 * bits / 8.0 * d.powf(-0.41) as f64
+    1.16 * bits / 8.0 * d.powf_lm(-0.41) as f64
 }
 
 /// Open-addressing table from an exact color to a count or an index; far
@@ -372,3 +372,6 @@ pub(crate) fn split(rgb: &[u8], width: usize, height: usize, steps: u32) -> Opti
         coverage,
     })
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

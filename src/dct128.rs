@@ -725,6 +725,8 @@ pub(crate) fn dct64x128(input: DctInput<'_, 128, 64>, output: &mut [f32]) {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn assert_close(actual: &[f32], expected: &[f32], atol: f32, label: &str) {
@@ -865,7 +867,7 @@ mod tests {
                     let y = (std::f64::consts::PI * (i / W) as f64 + std::f64::consts::FRAC_PI_2)
                         * v as f64
                         / H as f64;
-                    (x.cos() * y.cos()) as f32
+                    (x.cos_lm() * y.cos_lm()) as f32
                 })
                 .collect();
             forward(
@@ -966,8 +968,8 @@ mod tests {
             let expected = if k == 0.0 {
                 1.0
             } else {
-                (std::f64::consts::PI * k / 32.0).sin()
-                    / (8.0 * (std::f64::consts::PI * k / 256.0).sin())
+                (std::f64::consts::PI * k / 32.0).sin_lm()
+                    / (8.0 * (std::f64::consts::PI * k / 256.0).sin_lm())
             };
             assert!((s as f64 - expected).abs() < 1e-6, "{k}: {s} vs {expected}");
         }
@@ -1053,7 +1055,7 @@ mod tests {
         let input: Vec<f32> = (0..w * h)
             .map(|i| {
                 let (x, y) = ((i % w) as f32, (i / w) as f32);
-                (x * 0.021).sin() + (y * 0.013).cos() * 0.5
+                (x * 0.021).sin_lm() + (y * 0.013).cos_lm() * 0.5
             })
             .collect();
         let mean = |bx: usize, by: usize, stride: usize, data: &[f32]| -> f32 {
@@ -1102,6 +1104,8 @@ mod tests {
 
 #[cfg(test)]
 mod layout_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use crate::dc_group_data::NUM_STRATEGIES;
     use crate::inflated_cost::{forward_for, reconstruct_error, strategy_pixel_dims};
 
@@ -1114,7 +1118,7 @@ mod layout_tests {
         for s in 0..NUM_STRATEGIES as u8 {
             let (w, h) = strategy_pixel_dims(s);
             let pix: Vec<f32> = (0..w * h)
-                .map(|i| ((i % w) as f32 * 0.37 + (i / w) as f32 * 0.11).sin())
+                .map(|i| ((i % w) as f32 * 0.37 + (i / w) as f32 * 0.11).sin_lm())
                 .collect();
             let mut coeffs = vec![0.0f32; w * h];
             forward_for(s, &pix, &mut coeffs);
@@ -1129,3 +1133,6 @@ mod layout_tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

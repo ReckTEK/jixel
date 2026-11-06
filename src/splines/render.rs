@@ -132,7 +132,7 @@ impl RenderPlan {
         }
         plan.samples.reserve(samples.len());
         let continuous_idct = ctx.spline_continuous_idct;
-        let r = 0.1f32.ln() * 5.0;
+        let r = 0.1f32.ln_lm() * 5.0;
         for (k, sample) in samples.iter().enumerate() {
             let Point { x: cx, y: cy } = sample.position;
             let mult = sample.multiplier;
@@ -417,6 +417,8 @@ impl TiledSpline {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
     use crate::splines::QUANT_ADJUST;
 
@@ -712,7 +714,7 @@ mod tests {
             for c in color {
                 max_color = max_color.max((c * mult).abs());
             }
-            let reach = (-2.0 * sigma * sigma * (0.1f32.ln() * 5.0 - max_color.ln())).sqrt();
+            let reach = (-2.0 * sigma * sigma * (0.1f32.ln_lm() * 5.0 - max_color.ln_lm())).sqrt();
             let (x0, x1, y0, y1) = blob_window(cx, cy, reach, w, h);
             if x0 >= x1 || y0 >= y1 {
                 continue;
@@ -741,3 +743,6 @@ mod tests {
         touched
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

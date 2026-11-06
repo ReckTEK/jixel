@@ -39,7 +39,7 @@ fn soft_disc(w: usize, h: usize) -> AlphaPlane {
         (0..w * h)
             .map(|i| {
                 let (x, y) = ((i % w) as f32, (i / w) as f32);
-                let r = ((x - w as f32 / 2.0).hypot(y - h as f32 / 2.0)) / (w.min(h) as f32);
+                let r = ((x - w as f32 / 2.0).hypot_lm(y - h as f32 / 2.0)) / (w.min(h) as f32);
                 (255.0 * ((0.45 - r) / 0.2).clamp(0.0, 1.0)).round() as u8
             })
             .collect(),
@@ -286,3 +286,9 @@ fn repeated_share_marks_tiled_alpha_only() {
     let ramp: Vec<i32> = (0..w * h).map(|i| (i % w * 163) as i32).collect();
     assert!(repeated_share(&ramp, w) < 0.1);
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

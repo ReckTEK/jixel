@@ -397,7 +397,7 @@ fn joint_split(
     // Whether the strokes are ink is a property of the image, not of the
     // distance: the edge costs are those of distance 1, and the coverage
     // precision follows the distance later.
-    let costs: [f32; 256] = std::array::from_fn(|v| (1.0 + v as f32 / 4.0).log2());
+    let costs: [f32; 256] = std::array::from_fn(|v| (1.0 + v as f32 / 4.0).log2_lm());
     let mut gain = vec![0f64; plans.len()];
     for (i, &color) in state.iter().enumerate() {
         if color == 0 {
@@ -1025,6 +1025,8 @@ pub(crate) fn ridge_row_scalar(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -1392,6 +1394,8 @@ mod tests {
 
 #[cfg(test)]
 mod search_row_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[derive(Clone, Copy)]
@@ -1484,3 +1488,6 @@ mod search_row_tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

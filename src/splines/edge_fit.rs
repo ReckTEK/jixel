@@ -81,7 +81,7 @@ struct Target {
 impl Target {
     fn new() -> Self {
         let mut kernel: Vec<f32> = (-6..=6)
-            .map(|j| (-0.5 * (j as f32 / 2.0).powi(2)).exp())
+            .map(|j| (-0.5 * (j as f32 / 2.0).powi(2)).exp_lm())
             .collect();
         let sum: f32 = kernel.iter().sum();
         kernel.iter_mut().for_each(|value| *value /= sum);
@@ -141,7 +141,7 @@ fn smooth(contour: &Contour) -> (Vec<Point<f32>>, Vec<Point<f32>>) {
         } else {
             Point::new(p.x / weight, p.y / weight)
         });
-        let norm = normal.x.hypot(normal.y).max(1e-8);
+        let norm = normal.x.hypot_lm(normal.y).max(1e-8);
         normals.push(Point::new(normal.x / norm, normal.y / norm));
     }
     (points, normals)
@@ -175,7 +175,7 @@ fn in_frame(curve: &[Point<f32>], w: usize, h: usize) -> bool {
 
 /// Bits of one double-delta coordinate under a flat adaptive-code guess.
 fn delta_bits(value: i32) -> f64 {
-    1.0 + 2.0 * (1.0 + pack_signed(value) as f64).log2()
+    1.0 + 2.0 * (1.0 + pack_signed(value) as f64).log2_lm()
 }
 
 const DELTA_TABLE_REACH: i32 = 1024;
@@ -220,7 +220,7 @@ fn dp_controls(
             curve[(i + reach).min(n - 1)],
         );
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let length = dx.hypot(dy).max(1e-6);
+        let length = dx.hypot_lm(dy).max(1e-6);
         Point::new(dx / length, dy / length)
     };
     let normal_error = |i: usize, p: Point<f32>| {
@@ -267,7 +267,7 @@ fn dp_controls(
                     let b = nodes[r].1;
                     let (i0, i1) = (samples[cq], samples[cr]);
                     let (ax, ay, bx, by) = (a.x as f32, a.y as f32, b.x as f32, b.y as f32);
-                    let length = (bx - ax).hypot(by - ay);
+                    let length = (bx - ax).hypot_lm(by - ay);
                     let reach = ((i1 - i0) / 2).max(1);
                     let (ta, tb) = (secant(i0, reach), secant(i1, reach));
                     let mut error = 0.0f64;
@@ -412,8 +412,8 @@ fn profile_gain(profiles: &[[f32; 3]], sigma: f32, offset: f32) -> f64 {
     let (mut dot, mut norm) = ([0.0; 3], 0.0f64);
     for (i, target) in profiles.iter().enumerate() {
         let t = (i % (2 * PROFILE_REACH + 1) as usize) as f32 * 0.5 - PROFILE_REACH as f32 * 0.5;
-        let value = ((-0.5 * ((t - offset) / sigma).powi(2)).exp()
-            - (-0.5 * ((t + offset) / sigma).powi(2)).exp()) as f64;
+        let value = ((-0.5 * ((t - offset) / sigma).powi(2)).exp_lm()
+            - (-0.5 * ((t + offset) / sigma).powi(2)).exp_lm()) as f64;
         norm += value * value;
         for c in 0..3 {
             dot[c] += value * target[c] as f64;
@@ -699,6 +699,8 @@ pub(super) fn find_pairs(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn straight_geometry() -> Geometry {
@@ -785,8 +787,8 @@ mod tests {
                 let t = j as f32 * 0.5;
                 [
                     0.0,
-                    (-0.5 * ((t - 1.0) / 0.8).powi(2)).exp()
-                        - (-0.5 * ((t + 1.0) / 0.8).powi(2)).exp(),
+                    (-0.5 * ((t - 1.0) / 0.8).powi(2)).exp_lm()
+                        - (-0.5 * ((t + 1.0) / 0.8).powi(2)).exp_lm(),
                     0.0,
                 ]
             })
@@ -821,7 +823,7 @@ mod tests {
         let mut source = Image3F::new(w, h);
         for y in 0..h {
             for x in 0..w {
-                let value = 0.4 + 0.2 * ((y as f32 - 35.3 - 0.31 * x as f32) / 0.7).tanh();
+                let value = 0.4 + 0.2 * ((y as f32 - 35.3 - 0.31 * x as f32) / 0.7).tanh_lm();
                 source.plane_row_mut(1, y)[x] = value;
                 source.plane_row_mut(2, y)[x] = value;
             }
@@ -856,6 +858,8 @@ mod tests {
 
 #[cfg(test)]
 mod dp_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn normals_of(curve: &[Point<f32>]) -> Vec<Point<f32>> {
@@ -866,7 +870,7 @@ mod dp_tests {
                     curve[(i + 1).min(curve.len() - 1)],
                 );
                 let (dx, dy) = (b.x - a.x, b.y - a.y);
-                let length = dx.hypot(dy);
+                let length = dx.hypot_lm(dy);
                 Point::new(-dy / length, dx / length)
             })
             .collect()
@@ -888,7 +892,7 @@ mod dp_tests {
                         let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
                         let l2 = (dx * dx + dy * dy).max(1e-9);
                         let t = (((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / l2).clamp(0.0, 1.0);
-                        (p.x - w[0].x - t * dx).hypot(p.y - w[0].y - t * dy)
+                        (p.x - w[0].x - t * dx).hypot_lm(p.y - w[0].y - t * dy)
                     })
                     .fold(f32::INFINITY, f32::min)
             })
@@ -903,12 +907,12 @@ mod dp_tests {
         let arc: Vec<_> = (0..200)
             .map(|i| {
                 let t = i as f32 / 199.0 * 1.5;
-                Point::new(100.0 + 80.0 * t.cos(), 100.0 + 80.0 * t.sin())
+                Point::new(100.0 + 80.0 * t.cos_lm(), 100.0 + 80.0 * t.sin_lm())
             })
             .collect();
         // Detection jitter must not buy control points.
         let wiggle: Vec<_> = (0..200)
-            .map(|i| Point::new(10.0 + i as f32, 50.0 + 0.3 * (i as f32 * 0.9).sin()))
+            .map(|i| Point::new(10.0 + i as f32, 50.0 + 0.3 * (i as f32 * 0.9).sin_lm()))
             .collect();
         for (curve, most) in [(&line, 5), (&arc, 7), (&wiggle, 6)] {
             let controls =
@@ -939,3 +943,6 @@ mod dp_tests {
         assert_eq!(*controls.last().unwrap(), Point::new(248, 150));
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

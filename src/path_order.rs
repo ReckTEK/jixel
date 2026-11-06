@@ -70,9 +70,9 @@ impl Prices {
         let mut bits = [0f32; ALPHABET];
         for (t, b) in bits.iter_mut().enumerate() {
             *b = if t < span {
-                (denom / (counts[t] as f32 + 0.5)).log2()
+                (denom / (counts[t] as f32 + 0.5)).log2_lm()
             } else {
-                (denom / 0.5).log2() + (t + 1 - span) as f32
+                (denom / 0.5).log2_lm() + (t + 1 - span) as f32
             };
         }
         let small = (0..SMALL_VALUES as u32)
@@ -658,6 +658,8 @@ impl<'a> LocalSearch<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn flat() -> Prices {
@@ -756,3 +758,6 @@ mod tests {
         assert!(cost.of(&points, &path) < cost.of(&points, &initial) - 10.0);
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

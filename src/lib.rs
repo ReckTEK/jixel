@@ -34,13 +34,12 @@
     clippy::approx_constant
 )]
 #![deny(unreachable_pub)]
+mod lm;
 mod ac_context;
 mod ac_strategy;
 mod adaptive_quant;
 mod afv;
 mod arbiter;
-#[cfg(all(target_arch = "x86_64", feature = "avx"))]
-mod avx;
 mod bit_writer;
 mod cell_layer;
 mod clip_continuation;
@@ -89,20 +88,15 @@ mod lz_match;
 mod ma_tree;
 mod modular;
 mod mosaic_seam;
-#[cfg(all(target_arch = "aarch64", feature = "neon"))]
-mod neon;
 mod noise;
 mod orientation;
 mod patches;
 mod path_order;
 mod quant_weights;
 mod region_frames;
-mod simd;
 #[cfg(feature = "splines")]
 mod splines;
 mod squeeze;
-#[cfg(all(any(target_arch = "x86_64", target_arch = "x86"), feature = "sse"))]
-mod sse;
 #[cfg(feature = "extraslow")]
 mod ssimulacra2;
 mod static_entropy_codes;
@@ -110,8 +104,6 @@ mod thread_pool;
 mod upsampling;
 mod util;
 mod vector_layers;
-#[cfg(all(target_arch = "wasm32", feature = "wasm", target_feature = "simd128"))]
-mod wasm;
 mod weighted_predictor;
 mod xyb;
 mod yellow_opsin;
@@ -139,4 +131,5 @@ pub use jpeg::{
 };
 pub use noise::Grain;
 pub use orientation::Orientation;
+pub use thread_pool::{Parallel, SharedParallel};
 pub use util::EncodeError;

@@ -176,12 +176,12 @@ fn group_order_key(
 ) -> (i64, f64, f64) {
     let (w, h) = (dim.xsize as f64, dim.ysize as f64);
     let (dx, dy) = (center.0 - w / 2.0, center.1 - h / 2.0);
-    let radius = dx.hypot(dy);
-    let angle = dx.atan2(-dy).rem_euclid(std::f64::consts::TAU);
+    let radius = dx.hypot_lm(dy);
+    let angle = dx.atan2_lm(-dy).rem_euclid(std::f64::consts::TAU);
     let g = group_dim as f64;
     match group_order {
         crate::GroupOrder::Diagonals => {
-            let diagonal = w.hypot(h);
+            let diagonal = w.hypot_lm(h);
             let main = (w * center.1 - h * center.0).abs() / diagonal;
             let anti = (w * (h - center.1) - h * center.0).abs() / diagonal;
             ((main.min(anti) / (0.5 * g)).floor() as i64, radius, angle)
@@ -192,6 +192,8 @@ fn group_order_key(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
 
     #[test]
     fn section_size_matches_serialization_at_padding_and_toc_boundaries() {
@@ -257,3 +259,6 @@ mod tests {
         assert!(sorted.iter().enumerate().all(|(i, &v)| i == v));
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

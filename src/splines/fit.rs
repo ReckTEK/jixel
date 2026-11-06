@@ -1635,6 +1635,8 @@ pub(super) fn fit_candidates(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -1709,7 +1711,7 @@ mod tests {
                                 let x = i as f32 * step;
                                 Point::new(
                                     origin + x,
-                                    origin + 0.2 * x + amplitude * (x * 0.1).sin(),
+                                    origin + 0.2 * x + amplitude * (x * 0.1).sin_lm(),
                                 )
                             })
                             .collect();
@@ -1745,7 +1747,7 @@ mod tests {
                 .map(|i| {
                     if (16..240).contains(&(i % w)) {
                         let d = (i / w) as f32 - 48.0;
-                        color * (-0.5 * (d / 0.6).powi(2)).exp()
+                        color * (-0.5 * (d / 0.6).powi(2)).exp_lm()
                     } else {
                         0.0
                     }
@@ -1771,7 +1773,7 @@ mod tests {
                 .any(|s| { s.dct[0].iter().any(|&c| c != 0) && s.dct[2].iter().any(|&c| c != 0) })
         );
         for p in &mut chain.points {
-            p.y += 8.0 * ((p.x - 16.0) * std::f32::consts::PI / 223.0).sin();
+            p.y += 8.0 * ((p.x - 16.0) * std::f32::consts::PI / 223.0).sin_lm();
         }
         assert!(fit_joined_line(&ctx, &targets, w, h, &chain, &mut scratch).is_none());
     }
@@ -1882,8 +1884,8 @@ mod tests {
             .map(|i| {
                 let a = i as f32 * std::f32::consts::FRAC_PI_2 / 8.0;
                 Point::new(
-                    round_i32(32.0 + 100.0 * a.sin()),
-                    round_i32(32.0 + 100.0 * (1.0 - a.cos())),
+                    round_i32(32.0 + 100.0 * a.sin_lm()),
+                    round_i32(32.0 + 100.0 * (1.0 - a.cos_lm())),
                 )
             })
             .collect();
@@ -1940,7 +1942,7 @@ mod tests {
         let chain: Vec<_> = (0..=160)
             .map(|i| {
                 let t = i as f32 / 90.0;
-                Point::new(30.0 + 90.0 * t.sin(), 40.0 + 90.0 * (1.0 - t.cos()))
+                Point::new(30.0 + 90.0 * t.sin_lm(), 40.0 + 90.0 * (1.0 - t.cos_lm()))
             })
             .collect();
         let dense = rdp_control_points(&chain);
@@ -2000,7 +2002,7 @@ mod tests {
         let chain: Vec<Point<f32>> = (0..=188)
             .map(|k| {
                 let a = k as f32 / 120.0;
-                Point::new(40.0 + 120.0 * a.sin(), 160.0 - 120.0 * a.cos())
+                Point::new(40.0 + 120.0 * a.sin_lm(), 160.0 - 120.0 * a.cos_lm())
             })
             .collect();
         let sparse = curve_control_points(&kernels, &chain, 1.0, MAX_CURVE_POINTS);
@@ -2026,9 +2028,9 @@ mod tests {
             (0..w * h)
                 .map(|i| {
                     let (x, y) = ((i % w) as f32, (i / w) as f32);
-                    let a = [0.002, 0.08, 0.07][c] * (1.0 + 0.2 * (x * 0.03).sin());
-                    a * (-0.5 * ((y - 64.0) / 1.2).powi(2)).exp()
-                        + 0.0001 * (x * 0.1 + y * 0.2).cos()
+                    let a = [0.002, 0.08, 0.07][c] * (1.0 + 0.2 * (x * 0.03).sin_lm());
+                    a * (-0.5 * ((y - 64.0) / 1.2).powi(2)).exp_lm()
+                        + 0.0001 * (x * 0.1 + y * 0.2).cos_lm()
                 })
                 .collect()
         });
@@ -2098,3 +2100,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

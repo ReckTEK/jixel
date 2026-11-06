@@ -40,11 +40,10 @@ use crate::image::{Image3F, Image3Si};
 use crate::jpeg::BrotliCompression;
 use crate::lossless::{encode_frame_lossless, encode_frame_lossless_float, forward_ycocg};
 use crate::orientation::Orientation;
+use crate::thread_pool::SharedParallel;
 use crate::xyb::XybMatrix;
 use crate::{ColorEncoding, EncodeError, Grain};
-use std::num::NonZero;
 use std::sync::Arc;
-use std::thread::available_parallelism;
 
 pub(crate) fn checked_buffer_size<T>(
     width: usize,
@@ -422,7 +421,11 @@ pub struct EncodeConfig {
     pub relative_to_max_display: bool,
     /// ToneMapping `linear_below` (nits, or 0..1 if relative). Default 0.
     pub linear_below: f32,
+    /// Most lanes the work is split into (default 1). No thread is started: lanes run on the threads lent through
+    /// [`Self::parallel`], or in order on the calling thread without it. The bytes are the same for every value.
     pub num_threads: usize,
+    /// Threads lent by the host; see [`Parallel`]. Default none.
+    pub parallel: Option<SharedParallel>,
     pub speed: Speed,
     /// Metric the lossy encoder tunes for (see [`Arbiter`]). Default
     /// [`Arbiter::Ssimulacra2`].
@@ -575,6 +578,7 @@ pub(crate) struct EncodeConfigImpl {
     pub(crate) linear_below: f32,
     /// Worker-thread count for VarDCT encoding (see `EncodeConfig::num_threads`).
     pub(crate) num_threads: usize,
+    pub(crate) parallel: Option<SharedParallel>,
     pub(crate) speed: Speed,
     /// Decode-speed/density tradeoff for lossless (see `EncodeConfig::decoding_speed`).
     pub(crate) decoding_speed: DecodingSpeed,
@@ -616,9 +620,8 @@ impl Default for EncodeConfig {
             min_nits: 0.0,
             relative_to_max_display: false,
             linear_below: 0.0,
-            num_threads: available_parallelism()
-                .unwrap_or(NonZero::new(1).unwrap())
-                .get(),
+            num_threads: 1,
+            parallel: None,
             speed: Speed::Fast,
             arbiter: Arbiter::Ssimulacra2,
             decoding_speed: DecodingSpeed::Slow,
@@ -668,9 +671,8 @@ impl Default for EncodeConfigImpl {
             min_nits: 0.0,
             relative_to_max_display: false,
             linear_below: 0.0,
-            num_threads: available_parallelism()
-                .unwrap_or(NonZero::new(1).unwrap())
-                .get(),
+            num_threads: 1,
+            parallel: None,
             speed: Speed::Fast,
             decoding_speed: DecodingSpeed::Slow,
             near_lossless: 0,
@@ -693,6 +695,12 @@ impl EncodeConfigImpl {
     /// Set the worker-thread count (see `EncodeConfig::num_threads`).
     pub(crate) fn with_num_threads(mut self, n: usize) -> Self {
         self.num_threads = n;
+        self
+    }
+
+    /// Lend threads to the encode (see `EncodeConfig::parallel`).
+    pub(crate) fn with_parallel(mut self, parallel: Option<SharedParallel>) -> Self {
+        self.parallel = parallel;
         self
     }
 
@@ -1070,6 +1078,12 @@ impl EncodeConfig {
         self
     }
 
+    /// Lend threads to the encode: the lanes of [`Self::num_threads`] run on them (see [`Parallel`]).
+    pub fn with_parallel(mut self, parallel: Option<SharedParallel>) -> Self {
+        self.parallel = parallel;
+        self
+    }
+
     /// Select the lossless decode-speed/density tradeoff (see [`DecodingSpeed`]).
     pub fn with_decoding_speed(mut self, decoding_speed: DecodingSpeed) -> Self {
         self.decoding_speed = decoding_speed;
@@ -1116,19 +1130,22 @@ impl EncodeConfig {
 }
 
 pub fn distance_from_quality(quality: f32) -> f32 {
-    assert!(!quality.is_nan(), "quality must not be NaN");
+    // A NaN quality gives a NaN distance, which every encoder entry point refuses with `EncodeError::InvalidDistance`.
+    if quality.is_nan() {
+        return f32::NAN;
+    }
     let q = quality.clamp(0.0, 100.0);
     let d = if q >= 99.0 {
         // Reserve the final quality point for the practical VarDCT ceiling:
         // q99 = 0.10, q100 = 0.05.
-        0.05 * 2.0f32.powf(100.0 - q)
+        0.05 * 2.0f32.powf_lm(100.0 - q)
     } else if q >= 90.0 {
         // Logarithmic upper range: q90 = 1.0, q99 = 0.1.
-        10.0f32.powf((99.0 - q) / 9.0 - 1.0)
+        10.0f32.powf_lm((99.0 - q) / 9.0 - 1.0)
     } else if q >= 30.0 {
         0.1 + (100.0 - q) * 0.09
     } else {
-        6.24 + 2.5f32.powf((30.0 - q) / 5.0) / 6.25
+        6.24 + 2.5f32.powf_lm((30.0 - q) / 5.0) / 6.25
     };
     d.min(25.0)
 }
@@ -1204,6 +1221,7 @@ pub(crate) fn lossy_context(
         config.num_threads.min(pixels.div_ceil(64 * 1024).max(1))
     };
     let mut ctx = EncodingContext::new(config.speed, config.arbiter, xyb, distance, num_threads);
+    ctx.thread_pool.set_runner(config.parallel.clone());
     ctx.lossy_modular = config.lossy_modular;
     ctx.progressive_dc = config.progressive_dc;
     ctx.progressive_dc_levels = config.progressive_dc_levels;
@@ -1360,7 +1378,7 @@ pub fn encode_image(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads).with_parallel(config.parallel.clone()),
         );
     }
     // The ink plan serves both layer paths: the ink stack codes it, and the
@@ -1370,7 +1388,7 @@ pub fn encode_image(
         && width * height >= 64 * 64
         && (config.ink_layer || (config.vector_layers && config.patches)))
         .then(|| {
-            let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+            let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads).with_runner(config.parallel.clone());
             crate::ink_layer::InkCandidates::new_fast(input, None, width, height, &pool)
         })
         .flatten();
@@ -1421,7 +1439,7 @@ pub fn encode_image(
                 let room = ((budget - encoded.base as f64) / encoded.band.max(1) as f64
                     * crate::vector_layers::band_bytes_ratio(steps))
                 .max(0.0);
-                let fit = (5.0 * room - 1.0).exp2().floor().clamp(1.0, steps as f64) as u32;
+                let fit = (5.0 * room - 1.0).exp2_lm().floor().clamp(1.0, steps as f64) as u32;
                 let floor = crate::vector_layers::coverage_steps(2.0 * config.distance);
                 if (floor..steps).contains(&fit)
                     && let Some(split) = crate::vector_layers::split(input, width, height, fit)
@@ -1490,7 +1508,7 @@ pub fn encode_image(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
     encode_samples_lossy(
         Samples::U8 {
             data: input,
@@ -1843,7 +1861,7 @@ fn encode_ink_frame(
     } else {
         Speed::Medium
     };
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads).with_runner(config.parallel.clone());
     let mut frame = BitWriter::new();
     if !crate::lossless::encode_frame_lossless_xyb_ink(
         &image,
@@ -1941,7 +1959,7 @@ fn encode_vector_layers(
     } else {
         DecodingSpeed::Fast
     };
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads).with_runner(config.parallel.clone());
     let start = w.bits_written();
     crate::lossless::encode_frame_lossless_layer(
         &base,
@@ -2033,7 +2051,7 @@ pub fn encode_image_with_alpha(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads).with_parallel(config.parallel.clone()),
         );
     }
     if config.ink_layer
@@ -2048,7 +2066,7 @@ pub fn encode_image_with_alpha(
             unreachable!()
         };
         let candidates = {
-            let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+            let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads).with_runner(config.parallel.clone());
             crate::ink_layer::InkCandidates::new_fast(&rgb, Some(alpha_bytes), width, height, &pool)
         };
         if let Some(candidates) = candidates {
@@ -2087,7 +2105,7 @@ pub fn encode_image_with_alpha(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
     encode_samples_lossy(
         Samples::U8 {
             data: input,
@@ -2247,7 +2265,7 @@ fn encode_gray_impl(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads).with_parallel(config.parallel.clone()),
         );
     }
     let distance = config.distance.max(MIN_DISTANCE);
@@ -2267,7 +2285,7 @@ fn encode_gray_impl(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
     if let Some(a) = alpha {
         cfg = cfg.with_alpha(AlphaPlane::from_u8(a));
     }
@@ -2475,7 +2493,7 @@ fn encode_gray_high_depth_impl(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads).with_parallel(config.parallel.clone()),
         );
     }
 
@@ -2508,7 +2526,7 @@ fn encode_gray_high_depth_impl(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
     if let Some(ap) = alpha_plane {
         cfg = cfg.with_alpha(ap);
     }
@@ -2566,7 +2584,7 @@ fn encode_high_depth_rgba(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads).with_parallel(config.parallel.clone()),
         );
     }
     let distance = config.distance.max(MIN_DISTANCE);
@@ -2616,7 +2634,7 @@ fn encode_high_depth_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::U16 {
                 data: input,
@@ -2645,7 +2663,7 @@ fn encode_high_depth_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::U16 {
                 data: input,
@@ -2810,7 +2828,7 @@ fn encode_float_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::F32 {
                 data: input,
@@ -2838,7 +2856,7 @@ fn encode_float_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::F32 {
                 data: input,
@@ -2887,7 +2905,7 @@ fn encode_float_gray(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads).with_parallel(config.parallel.clone());
     encode_samples_lossy(
         Samples::F32 {
             data: luma,
@@ -3381,7 +3399,7 @@ fn encode_lossless_planes(
         layered.write(8, CODESTREAM_MARKER as u64);
         write_size_header(width, height, &mut layered);
         write_metadata(Some(&base_alpha), Some(&layer_kernel), &mut layered);
-        let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+        let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads).with_runner(config.parallel.clone());
         let mut scratch = Box::new(CoderScratch::lossless());
         crate::lossless::encode_frame_lossless_base(
             &base,
@@ -3803,6 +3821,8 @@ fn write_image_metadata(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn close(a: f32, b: f32) -> bool {
@@ -3907,6 +3927,8 @@ mod tests {
 
 #[cfg(test)]
 mod encode_smoke_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     /// Sixteen exact inks with exact half-coverage edges. Their source-domain
@@ -4426,9 +4448,9 @@ mod encode_smoke_tests {
                 for k in 0..6 {
                     let phase = k as f32 * 0.9;
                     let cy = size as f32 * (0.15 + 0.13 * k as f32)
-                        + 18.0 * (x as f32 * 0.035 + phase).sin();
+                        + 18.0 * (x as f32 * 0.035 + phase).sin_lm();
                     let d = (y as f32 - cy).abs();
-                    v -= 120.0 * (-0.5 * (d / 0.8).powi(2)).exp();
+                    v -= 120.0 * (-0.5 * (d / 0.8).powi(2)).exp_lm();
                 }
                 let i = (y * size + x) * 3;
                 px[i] = v.clamp(0.0, 255.0) as u8;
@@ -4472,7 +4494,7 @@ mod encode_smoke_tests {
                 if (12..S - 12).contains(&x) && (12..S - 12).contains(&y) {
                     for axis in [x, y] {
                         let d = ((axis - 12 + 18) % 36) as f32 - 18.0;
-                        v -= 65.0 * (-0.5 * (d / 0.65).powi(2)).exp();
+                        v -= 65.0 * (-0.5 * (d / 0.65).powi(2)).exp_lm();
                     }
                 }
                 pixels.extend([v as u8, (v * 0.95) as u8, (v * 0.9) as u8]);
@@ -4542,7 +4564,7 @@ mod encode_smoke_tests {
             for y in cy as usize - 4..=cy as usize + 4 {
                 for x in cx as usize - 4..=cx as usize + 4 {
                     let d2 = (x as f32 - cx).powi(2) + (y as f32 - cy).powi(2);
-                    let v = amp * (-0.5 * d2 / (sigma * sigma)).exp();
+                    let v = amp * (-0.5 * d2 / (sigma * sigma)).exp_lm();
                     for (c, t) in sky[y * size + x].iter_mut().zip(tint) {
                         *c += v * t;
                     }
@@ -4621,7 +4643,7 @@ mod encode_smoke_tests {
         let rgba: Vec<u8> = (0..W * H)
             .flat_map(|i| {
                 let (x, y) = ((i % W) as f32 / W as f32, (i / W) as f32 / H as f32);
-                let bump = (x * std::f32::consts::PI).sin() * (y * std::f32::consts::PI).sin();
+                let bump = (x * std::f32::consts::PI).sin_lm() * (y * std::f32::consts::PI).sin_lm();
                 [0, 0, 0, (51.0 * bump).round() as u8]
             })
             .collect();
@@ -4789,8 +4811,8 @@ mod encode_smoke_tests {
         for y in 0..S {
             for x in 0..S {
                 let mut v = 236.0 - 46.0 * rule(x).max(rule(y));
-                let cy = 48.0 + 30.0 * (x as f32 * 0.021).sin();
-                v -= 170.0 * (-0.5 * ((y as f32 - cy) / 0.9).powi(2)).exp();
+                let cy = 48.0 + 30.0 * (x as f32 * 0.021).sin_lm();
+                v -= 170.0 * (-0.5 * ((y as f32 - cy) / 0.9).powi(2)).exp_lm();
                 if y >= 96 {
                     state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     v = (state >> 24) as f32;
@@ -5562,6 +5584,8 @@ mod encode_smoke_tests {
 
 #[cfg(test)]
 mod lossy_alpha_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     const W: usize = 160;
@@ -5577,7 +5601,7 @@ mod lossy_alpha_tests {
     }
 
     fn disc_radius(x: usize, y: usize) -> f32 {
-        (x as f32 - W as f32 / 2.0).hypot(y as f32 - H as f32 / 2.0) / H as f32
+        (x as f32 - W as f32 / 2.0).hypot_lm(y as f32 - H as f32 / 2.0) / H as f32
     }
 
     fn soft(x: usize, y: usize) -> u8 {
@@ -5699,7 +5723,7 @@ mod lossy_alpha_tests {
         let mut rgba = Vec::with_capacity(w * h * 4);
         for y in 0..h {
             for x in 0..w {
-                let r = ((x as f32 - 128.0).hypot(y as f32 - 128.0) / 128.0).min(1.0);
+                let r = ((x as f32 - 128.0).hypot_lm(y as f32 - 128.0) / 128.0).min(1.0);
                 let a = (8.0 + 200.0 * (1.0 - r)) as u8;
                 let t = ((x * 7 + y * 13) % 64) as u8;
                 rgba.extend([120 + t, 80 + t / 2, 200 - t, a]);
@@ -5731,7 +5755,7 @@ mod lossy_alpha_tests {
                 ]
                 .iter()
                 .map(|&(cx, cy, r): &(f32, f32, f32)| {
-                    let d = (x as f32 - cx).hypot(y as f32 - cy) - r;
+                    let d = (x as f32 - cx).hypot_lm(y as f32 - cy) - r;
                     (0.5 - d / 1.5).clamp(0.0, 1.0)
                 })
                 .fold(0.0f32, f32::max);
@@ -5761,3 +5785,6 @@ mod lossy_alpha_tests {
         assert!(bytes < 3150, "{bytes}");
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

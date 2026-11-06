@@ -36,7 +36,7 @@ fn srgb_to_linear_u8_ref(v: u8) -> f32 {
     (if v <= 0.04045 {
         v / 12.92
     } else {
-        ((v + 0.055) / 1.055).powf(2.4)
+        ((v + 0.055) / 1.055).powf_lm(2.4)
     }) as f32
 }
 
@@ -46,7 +46,7 @@ pub(crate) fn srgb_to_linear_f32(v: f32) -> f32 {
     if v <= 0.04045 {
         v / 12.92
     } else {
-        ((v + 0.055) / 1.055).powf(2.4)
+        ((v + 0.055) / 1.055).powf_lm(2.4)
     }
 }
 
@@ -65,8 +65,8 @@ fn pq_to_linear(v: f32) -> f32 {
     const C1: f32 = 3424.0 / 4096.0;
     const C2: f32 = 2413.0 / 128.0;
     const C3: f32 = 2392.0 / 128.0;
-    let p = v.powf(1.0 / M2);
-    let relative_to_10k = ((p - C1).max(0.0) / (C2 - C3 * p).max(f32::MIN_POSITIVE)).powf(1.0 / M1);
+    let p = v.powf_lm(1.0 / M2);
+    let relative_to_10k = ((p - C1).max(0.0) / (C2 - C3 * p).max(f32::MIN_POSITIVE)).powf_lm(1.0 / M1);
     // JPEG XL's opsin domain uses 255 nits as linear 1.0, whereas PQ
     // is normalized to 10,000 nits.
     relative_to_10k * (10_000.0 / 255.0)
@@ -81,7 +81,7 @@ fn hlg_to_linear(v: f32) -> f32 {
     if v <= 0.5 {
         v * v / 3.0
     } else {
-        (((v - C) / A).exp() + B) / 12.0
+        (((v - C) / A).exp_lm() + B) / 12.0
     }
 }
 
@@ -93,18 +93,18 @@ fn bt709_to_linear(v: f32) -> f32 {
     if v < 4.5 * BETA {
         v / 4.5
     } else {
-        ((v + ALPHA - 1.0) / ALPHA).powf(1.0 / 0.45)
+        ((v + ALPHA - 1.0) / ALPHA).powf_lm(1.0 / 0.45)
     }
 }
 
 #[inline]
 fn bt470m_to_linear(v: f32) -> f32 {
-    v.clamp(0.0, 1.0).powf(2.2)
+    v.clamp(0.0, 1.0).powf_lm(2.2)
 }
 
 #[inline]
 fn bt470bg_to_linear(v: f32) -> f32 {
-    v.clamp(0.0, 1.0).powf(2.8)
+    v.clamp(0.0, 1.0).powf_lm(2.8)
 }
 
 #[inline]
@@ -113,13 +113,13 @@ fn smpte240_to_linear(v: f32) -> f32 {
     if v < 0.0912 {
         v / 4.0
     } else {
-        ((v + 0.1115) / 1.1115).powf(1.0 / 0.45)
+        ((v + 0.1115) / 1.1115).powf_lm(1.0 / 0.45)
     }
 }
 
 #[inline]
 fn smpte428_to_linear(v: f32) -> f32 {
-    v.clamp(0.0, 1.0).powf(2.6)
+    v.clamp(0.0, 1.0).powf_lm(2.6)
 }
 
 fn select_transfer(transfer: TransferFunction) -> TransferFn {
@@ -480,6 +480,8 @@ pub(crate) fn primaries_to_linear_srgb(primaries: Primaries, r: f32, g: f32, b: 
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -553,3 +555,6 @@ mod tests {
         assert!(Arc::ptr_eq(&first.values, &second.values));
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -975,6 +975,8 @@ impl Drop for RatePricesScope<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -1584,7 +1586,7 @@ mod tests {
             for (count, pooled) in row.iter().zip(pool) {
                 let ratio = total / (count + pooled);
                 expected.push(dirty_log2f(ratio).to_bits());
-                standard_log_prices.push(ratio.log2());
+                standard_log_prices.push(ratio.log2_lm());
             }
         }
         price_contexts(&mut counts);
@@ -1612,8 +1614,8 @@ mod tests {
         let mut prices = counts;
         price_contexts(&mut prices);
         // A well sampled context is priced by itself.
-        assert!((prices[0] - (1000.0f32 / 900.0).log2()).abs() < 0.05);
-        assert!((prices[1] - (1000.0f32 / 100.0).log2()).abs() < 0.2);
+        assert!((prices[0] - (1000.0f32 / 900.0).log2_lm()).abs() < 0.05);
+        assert!((prices[1] - (1000.0f32 / 100.0).log2_lm()).abs() < 0.2);
         // Seen is cheaper than unseen, and nothing is free or impossible.
         assert!(prices[2] > prices[1]);
         assert!(prices.iter().all(|&p| p > 0.0 && p.is_finite()));
@@ -1623,7 +1625,7 @@ mod tests {
         // An empty context is the pool, a distribution.
         let pooled = &prices[2 * SYMBOLS..];
         assert!(pooled[0] < pooled[1] && pooled[1] < pooled[2]);
-        let mass: f32 = pooled.iter().map(|&p| 0.5f32.powf(p)).sum();
+        let mass: f32 = pooled.iter().map(|&p| 0.5f32.powf_lm(p)).sum();
         assert!((mass - 1.0).abs() < 1e-3, "{mass}");
     }
 
@@ -1655,3 +1657,6 @@ mod tests {
         assert!(scratch.rate_prices.is_none());
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

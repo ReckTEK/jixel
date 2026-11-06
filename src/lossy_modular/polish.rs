@@ -210,7 +210,7 @@ impl Prices {
 
     fn escape(v: i32) -> f32 {
         if v.abs() > VMAX {
-            2.0 * ((v.unsigned_abs() - VMAX as u32) as f32 + 1.0).log2() + 1.0
+            2.0 * ((v.unsigned_abs() - VMAX as u32) as f32 + 1.0).log2_lm() + 1.0
         } else {
             0.0
         }
@@ -960,6 +960,8 @@ fn move_bits(level: &Level, x: usize, y: usize, target: i32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn next(seed: &mut u64) -> u64 {
@@ -1227,3 +1229,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

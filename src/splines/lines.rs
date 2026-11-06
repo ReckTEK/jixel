@@ -586,6 +586,8 @@ impl LineIndex {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn find_long_lines_reference(chains: &[Chain]) -> Vec<Chain> {
@@ -844,7 +846,7 @@ mod tests {
             points: (0..=120)
                 .map(|k| {
                     let a = (k as f32).to_radians();
-                    Point::new(100.0 + 40.0 * a.cos(), 100.0 + 40.0 * a.sin())
+                    Point::new(100.0 + 40.0 * a.cos_lm(), 100.0 + 40.0 * a.sin_lm())
                 })
                 .collect(),
             scale: 1.0,
@@ -924,3 +926,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

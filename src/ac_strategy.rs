@@ -295,7 +295,7 @@ impl MergeTuning {
         }
         let var = site_variance(opsin, x0, y0, n).max(1e-9);
         let s = (dirty_log2f(var / SITE_BIAS_V0) / SITE_BIAS_OCTAVES).clamp(-1.0, 1.0);
-        (k * s).exp()
+        (k * s).exp_lm()
     }
 
     pub(crate) fn new(distance: f32, arbiter: crate::Arbiter, speed: crate::Speed) -> Self {
@@ -1663,7 +1663,7 @@ fn reconstruction_lambda(distance: f32) -> f32 {
         const KNEE_RAMP: f32 = (RERANK_LAMBDA_KNEE - RERANK_LAMBDA_D0) * RECIP_RERANKING;
         let t = (distance - RERANK_LAMBDA_D0) / (RERANK_LAMBDA_KNEE - RERANK_LAMBDA_D0);
         multiplier = fmla(
-            t.powf(RERANK_LAMBDA_KNEE_POWER),
+            t.powf_lm(RERANK_LAMBDA_KNEE_POWER),
             KNEE_RAMP * (RERANK_LAMBDA_HI - RERANK_LAMBDA_LO),
             RERANK_LAMBDA_LO,
         );
@@ -1853,3 +1853,6 @@ fn risk_gated(k: f32, accept: f32, q_min: f32, q_max: f32, area_scale: f32) -> f
     let spread = q_max / q_min - 1.0;
     accept * fast_exp2(-k * area_scale * spread)
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

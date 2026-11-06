@@ -138,6 +138,7 @@ pub(super) fn encode_gain_map(
         orientation,
         config.speed,
         config.num_threads,
+        config.parallel.clone(),
     )?;
 
     // The secondary ICC describes the alternate rendition, independently of

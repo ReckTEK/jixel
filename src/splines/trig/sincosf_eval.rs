@@ -36,7 +36,7 @@ Generated in SageMath:
 print("[")
 for k in range(64):
     k = RealField(150)(k) * RealField(150).pi() / RealField(150)(32)
-    print(double_to_hex(k.sin()) + ",")
+    print(double_to_hex(k.sin_lm()) + ",")
 print("];")
 ```
 **/
@@ -218,3 +218,6 @@ pub(crate) fn sincosf_eval_fma(x: f64, x_abs: u32) -> SinCosf {
         cosm1_y,
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

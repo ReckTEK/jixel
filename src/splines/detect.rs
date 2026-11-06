@@ -59,7 +59,7 @@ pub(crate) struct Chain {
 pub(crate) fn gaussian_kernels(sigma: f32) -> [Vec<f32>; 3] {
     let radius = (4.0 * sigma + 0.5) as isize;
     let mut k0: Vec<f32> = (-radius..=radius)
-        .map(|j| (-0.5 * (j as f32 / sigma).powi(2)).exp())
+        .map(|j| (-0.5 * (j as f32 / sigma).powi(2)).exp_lm())
         .collect();
     let sum: f32 = k0.iter().sum();
     k0.iter_mut().for_each(|v| *v /= sum);
@@ -722,6 +722,8 @@ pub(crate) fn detect_chains(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     /// Greedy tangent-following walk over the available ridge pixels.
@@ -1039,10 +1041,10 @@ mod tests {
         let mut scratch = Box::<CoderScratch>::default();
         let mut image = Image3F::new(128, 128);
         for y in 0..128 {
-            let amplitude = 0.04 + 0.12 * (-0.5 * ((y as f32 - 64.0) / 12.0).powi(2)).exp();
+            let amplitude = 0.04 + 0.12 * (-0.5 * ((y as f32 - 64.0) / 12.0).powi(2)).exp_lm();
             for x in 0..128 {
-                let seeded = amplitude * (-0.5 * ((x as f32 - 32.0) / 0.7).powi(2)).exp();
-                let weak = 0.04 * (-0.5 * ((x as f32 - 96.0) / 0.7).powi(2)).exp();
+                let seeded = amplitude * (-0.5 * ((x as f32 - 32.0) / 0.7).powi(2)).exp_lm();
+                let weak = 0.04 * (-0.5 * ((x as f32 - 96.0) / 0.7).powi(2)).exp_lm();
                 image.plane_row_mut(1, y)[x] = 0.4 + seeded + weak;
             }
         }
@@ -1226,3 +1228,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

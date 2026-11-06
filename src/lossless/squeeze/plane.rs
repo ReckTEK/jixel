@@ -317,6 +317,8 @@ fn gcd(mut a: u32, mut b: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
     use crate::lossless::tree::{TREE_CTX_PREDICTOR, TREE_CTX_PROPERTY, TREE_CTX_SPLIT_VAL};
 
@@ -354,7 +356,7 @@ mod tests {
                 ]
                 .iter()
                 .map(|&(cx, cy, r): &(f32, f32, f32)| {
-                    (0.5 - ((x - cx).hypot(y - cy) - r) / 1.5).clamp(0.0, 1.0)
+                    (0.5 - ((x - cx).hypot_lm(y - cy) - r) / 1.5).clamp(0.0, 1.0)
                 })
                 .fold(0.0f32, f32::max)
             })
@@ -512,3 +514,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

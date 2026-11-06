@@ -403,7 +403,7 @@ pub(crate) fn photon_noise(xsize: usize, ysize: usize, iso: f32) -> NoiseParams 
             + (PHOTO_RESPONSE_NON_UNIFORMITY * electrons).powi(2))
         .sqrt();
         let linear_noise = noise * (0.18 / electrons_18);
-        let opsin_derivative = (1.0 / 3.0) / (linear - bias).cbrt().powi(2);
+        let opsin_derivative = (1.0 / 3.0) / (linear - bias).cbrt_lm().powi(2);
         let opsin_noise = linear_noise * opsin_derivative;
         *out = (opsin_noise / DECODER_NOISE_SCALE).clamp(0.0, LUT_MAX);
     }
@@ -878,6 +878,8 @@ fn fit_lut(samples: &[NoiseSample]) -> [f32; NUM_POINTS] {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn denoise_reference(
@@ -906,7 +908,7 @@ mod tests {
                 } else {
                     (2.0 / N as f32).sqrt()
                 };
-                s * (std::f32::consts::PI * (2 * n + 1) as f32 * k as f32 / (2 * N) as f32).cos()
+                s * (std::f32::consts::PI * (2 * n + 1) as f32 * k as f32 / (2 * N) as f32).cos_lm()
             })
         });
         // Window origins cover the image, the last column/row clamped inside.
@@ -1522,3 +1524,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -649,7 +649,7 @@ pub(super) fn choose_x_dc_step(
 fn gaussian_kernel(sigma: f32) -> Vec<f32> {
     let radius = (3.0 * sigma).ceil() as i32;
     let taps: Vec<f32> = (-radius..=radius)
-        .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp())
+        .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp_lm())
         .collect();
     let sum: f32 = taps.iter().sum();
     taps.into_iter().map(|v| v / sum).collect()
@@ -1290,6 +1290,8 @@ fn refine_channel_learned(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn prices() -> Prices {
@@ -1993,3 +1995,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

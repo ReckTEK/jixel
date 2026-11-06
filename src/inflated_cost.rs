@@ -58,7 +58,7 @@ pub(crate) fn rate_log2_lut() -> &'static RateLog2Lut {
     LUT.get_or_init(|| {
         let mut values = [0.0f32; RATE_LOG2_LUT_N];
         for (i, value) in values.iter_mut().enumerate() {
-            *value = (1.0 + i as f32).log2();
+            *value = (1.0 + i as f32).log2_lm();
         }
         values
     })
@@ -70,7 +70,7 @@ pub(crate) fn rate_log2_with_lut(lut: &RateLog2Lut, qabs: f32) -> f32 {
     if k < RATE_LOG2_LUT_N {
         lut[k]
     } else {
-        (1.0 + qabs).log2()
+        (1.0 + qabs).log2_lm()
     }
 }
 
@@ -358,7 +358,7 @@ pub(crate) fn assert_sse_and_rate_matches_reference(kernel: SseAndRateFn, biased
                     expected_sse += d * d;
                     if q != 0.0 {
                         expected_nzeros += 1;
-                        expected_mag += (1.0 + q.abs()).log2();
+                        expected_mag += (1.0 + q.abs()).log2_lm();
                         expected_max_scan = expected_max_scan.max(scan_pos[i]);
                     }
                 }
@@ -2029,6 +2029,8 @@ fn ssim_deficit_scalar_kernel(orig: &[f32], recon: &[f32], width: usize, height:
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::{
         CombineErrorFn, combine_error_scalar, rgb_hue_chroma_edge_loss_scalar,
         select_combine_error_fn, select_rgb_hue_chroma_edge_loss_fn, ssim_deficit_scalar,
@@ -2668,3 +2670,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

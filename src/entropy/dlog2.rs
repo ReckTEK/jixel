@@ -195,7 +195,7 @@ def hex_to_float(h):
 real_array = [R(hex_to_float(h)) for h in values]
 
 for r in real_array:
-    print_double_double("", -RealField(180)(r).log2())
+    print_double_double("", -RealField(180)(r).log2_lm())
 ```
 **/
 static LOG2_DD: [(u64, u64); 128] = [
@@ -625,3 +625,6 @@ pub(crate) fn f_log2(x: f64) -> f64 {
     let r3 = DoubleDouble::add_f64(rr, p);
     r3.hi + r3.lo
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

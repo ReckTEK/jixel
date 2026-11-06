@@ -325,3 +325,6 @@ fn sigma_and_dc_kernels_match_scalar_bits() {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

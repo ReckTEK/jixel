@@ -357,12 +357,14 @@ pub(crate) fn srgb_eotf(v: f32) -> f32 {
     if v <= 0.040_45 {
         v / 12.92
     } else {
-        ((v + 0.055) / 1.055).powf(2.4)
+        ((v + 0.055) / 1.055).powf_lm(2.4)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     /// The decoder's inverse of `ycbcr_triple` (libjxl `stage_ycbcr`).
@@ -458,3 +460,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

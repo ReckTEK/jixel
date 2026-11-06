@@ -1523,7 +1523,7 @@ mod tests {
 
     #[test]
     fn symbol_info_builds_on_a_small_stack() {
-        crate::thread_pool::ThreadPool::on_small_stack(|| {
+        crate::thread_pool::on_small_stack(|| {
             let counts: [u32; TABLE_ENTRIES] =
                 core::array::from_fn(|symbol| (symbol * 37 % 257 + 1) as u32);
             let mut freqs = Vec::new();

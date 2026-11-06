@@ -2871,6 +2871,8 @@ pub(crate) fn selected_dct32x64() -> &'static DctFn<64, 32, 2048> {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
 
     use super::*;
 
@@ -3052,7 +3054,7 @@ mod tests {
     #[test]
     fn dct64_family_dispatch_matches_scalar_with_strided_input() {
         let square = std::array::from_fn::<_, 4096, _>(|i| {
-            ((i as f32 * 0.013).sin() + (i as f32 * 0.007).cos()) * 0.5
+            ((i as f32 * 0.013).sin_lm() + (i as f32 * 0.007).cos_lm()) * 0.5
         });
         let mut square_strided = vec![f32::NAN; 64 * 69];
         for y in 0..64 {
@@ -3065,7 +3067,7 @@ mod tests {
         assert_close(&actual_square, &expected_square, "dct64x64");
 
         let tall = std::array::from_fn::<_, 2048, _>(|i| {
-            ((i as f32 * 0.017).sin() - (i as f32 * 0.005).cos()) * 0.5
+            ((i as f32 * 0.017).sin_lm() - (i as f32 * 0.005).cos_lm()) * 0.5
         });
         let mut tall_strided = vec![f32::NAN; 64 * 37];
         for y in 0..64 {
@@ -3078,7 +3080,7 @@ mod tests {
         assert_close(&actual_tall, &expected_tall, "dct64x32");
 
         let wide = std::array::from_fn::<_, 2048, _>(|i| {
-            ((i as f32 * 0.019).cos() + (i as f32 * 0.003).sin()) * 0.5
+            ((i as f32 * 0.019).cos_lm() + (i as f32 * 0.003).sin_lm()) * 0.5
         });
         let mut wide_strided = vec![f32::NAN; 32 * 71];
         for y in 0..32 {
@@ -3139,7 +3141,7 @@ mod tests {
     fn strided_input_matches_flat_input() {
         let mut flat = [0.0f32; 64];
         for (i, value) in flat.iter_mut().enumerate() {
-            *value = (i as f32 * 0.37).sin();
+            *value = (i as f32 * 0.37).sin_lm();
         }
         let mut strided = [f32::NAN; 8 * 13];
         for y in 0..8 {
@@ -3157,7 +3159,7 @@ mod tests {
     fn strided_idct_input_matches_flat_input() {
         let mut flat = [0.0f32; 64];
         for (i, value) in flat.iter_mut().enumerate() {
-            *value = (i as f32 * 0.19).cos();
+            *value = (i as f32 * 0.19).cos_lm();
         }
         let mut strided = [f32::NAN; 8 * 13];
         for y in 0..8 {
@@ -3616,7 +3618,7 @@ mod tests {
             for (nn, xv) in x.iter_mut().enumerate() {
                 *xv = (std::f32::consts::PI * (2.0 * nn as f32 + 1.0) * k0 as f32
                     / (2.0 * n as f32))
-                    .cos();
+                    .cos_lm();
             }
             dct1d_32(&mut x);
             let (mut mi, mut mv) = (0usize, 0.0f32);
@@ -3856,7 +3858,7 @@ mod tests {
         let input = std::array::from_fn::<_, 64, _>(|i| {
             let x = (i % 8) as f32;
             let y = (i / 8) as f32;
-            0.31 * x - 0.17 * y + (x * y * 0.23).sin()
+            0.31 * x - 0.17 * y + (x * y * 0.23).sin_lm()
         });
         let mut coeffs = [0.0f32; 64];
         identity8x8(DctInput::from_flat(&input), &mut coeffs);
@@ -3875,7 +3877,7 @@ mod tests {
         let input = std::array::from_fn::<_, 64, _>(|i| {
             let x = (i % 8) as f32;
             let y = (i / 8) as f32;
-            (0.37 * x + 0.61 * y).sin() + 0.07 * x * y
+            (0.37 * x + 0.61 * y).sin_lm() + 0.07 * x * y
         });
         let mut coeffs = [0.0f32; 64];
         dct2x2_8x8(DctInput::from_flat(&input), &mut coeffs);
@@ -3894,8 +3896,8 @@ mod tests {
         let mut a = [0.0f32; 64];
         let mut b = [0.0f32; 64];
         for i in 0..64 {
-            a[i] = (i as f32 * 0.13).sin();
-            b[i] = (i as f32 * 0.27).cos();
+            a[i] = (i as f32 * 0.13).sin_lm();
+            b[i] = (i as f32 * 0.27).cos_lm();
         }
         let mut sum = [0.0f32; 64];
         for i in 0..64 {
@@ -3921,3 +3923,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

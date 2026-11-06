@@ -75,7 +75,7 @@ impl NLogN {
                     if n == 0 {
                         0.0
                     } else {
-                        n as f64 * (n as f64).log2()
+                        n as f64 * (n as f64).log2_lm()
                     }
                 })
                 .collect(),
@@ -86,7 +86,7 @@ impl NLogN {
     fn get(&self, n: u32) -> f64 {
         match self.0.get(n as usize) {
             Some(&v) => v,
-            None => n as f64 * (n as f64).log2(),
+            None => n as f64 * (n as f64).log2_lm(),
         }
     }
 }
@@ -795,6 +795,8 @@ pub(super) fn optimize(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     #[test]
@@ -818,3 +820,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

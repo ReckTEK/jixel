@@ -1197,7 +1197,7 @@ fn write_symbols(
                 let mut bits = [UNSEEN_SYMBOL_BITS; ALPHABET_SIZE];
                 for (b, &f) in bits.iter_mut().zip(&h.freqs) {
                     if f != 0 {
-                        *b = (ANS_TAB_SIZE as f32 / f32::from(f)).log2();
+                        *b = (ANS_TAB_SIZE as f32 / f32::from(f)).log2_lm();
                     }
                 }
                 bits
@@ -1468,6 +1468,8 @@ pub(crate) fn write_icc_stream(icc: &[u8], huffman_pool: &mut Vec<HuffmanNode>, 
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     /// A small RGB display profile with the structures the predictor knows.
@@ -1523,7 +1525,7 @@ mod tests {
                 let mut v = b"curv\0\0\0\0".to_vec();
                 v.extend_from_slice(&256u32.to_be_bytes());
                 for i in 0..256u32 {
-                    let y = ((i as f64 / 255.0).powf(2.2) * 65535.0) as u16;
+                    let y = ((i as f64 / 255.0).powf_lm(2.2) * 65535.0) as u16;
                     v.extend_from_slice(&y.to_be_bytes());
                 }
                 v
@@ -1671,3 +1673,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

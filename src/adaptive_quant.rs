@@ -803,6 +803,8 @@ pub(crate) fn dirty_log2p1f(x: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::{
         AQ_STRENGTH, AqMapScratch, Image3F, ImageB, apply_chroma_hf_protection,
         apply_chroma_hf_protection_with_stats, aq_dampen, chroma_hf_stats_scalar, dirty_log2f,
@@ -856,7 +858,7 @@ mod tests {
             for y in 0..opsin.ysize() {
                 for x in 0..opsin.xsize() {
                     let t = (x * 17 + y * 43 + c * 71 + x * y * 5) as f32;
-                    opsin.plane_row_mut(c, y)[x] = (t * 0.031).sin() * 0.45;
+                    opsin.plane_row_mut(c, y)[x] = (t * 0.031).sin_lm() * 0.45;
                 }
             }
         }
@@ -957,7 +959,7 @@ mod tests {
                         // Deterministic, non-flat content so the modulations
                         // actually differ block to block.
                         let t = (x * 7 + y * 13 + c * 29) as f32;
-                        *v = (t * 0.017).sin() * 0.4 + c as f32 * 0.05;
+                        *v = (t * 0.017).sin_lm() * 0.4 + c as f32 * 0.05;
                     }
                 }
             }
@@ -990,7 +992,7 @@ mod tests {
         let mut worst_x = 0.0f32;
         let mut x = 1.0e-6f32;
         while x <= 1.0e6 {
-            let error = (dirty_log2f(x) - x.log2()).abs();
+            let error = (dirty_log2f(x) - x.log2_lm()).abs();
             if error > max_abs {
                 max_abs = error;
                 worst_x = x;
@@ -1010,7 +1012,7 @@ mod tests {
         let mut worst_x = 0.0f32;
         let mut x = 1.0e-6f32;
         while x <= 5.0e6 {
-            let reference = ((x as f64).ln_1p() / std::f64::consts::LN_2) as f32;
+            let reference = ((x as f64).ln_1p_lm() / std::f64::consts::LN_2) as f32;
             let error = (dirty_log2p1f(x) - reference).abs();
             if error > max_abs {
                 max_abs = error;
@@ -1171,6 +1173,8 @@ pub(crate) fn apply_alpha_factors(
 
 #[cfg(test)]
 mod alpha_aq_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
     use crate::encode_image::AlphaPlane;
 
@@ -1371,3 +1375,6 @@ mod alpha_aq_tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

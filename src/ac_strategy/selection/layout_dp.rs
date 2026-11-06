@@ -1830,6 +1830,8 @@ pub(super) fn retile_coefficient(
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
     fn direct(x: usize, y: usize, strategy: u8, cost: f64) -> Candidate {
         Candidate::new(Piece::new(x, y, strategy), cost)
@@ -2291,9 +2293,9 @@ mod tests {
             for y in 0..64 {
                 for x in 0..64 {
                     let ink = if (16..48).contains(&x) && y >= 32 {
-                        0.16 * ((x as f32 - 15.5) * std::f32::consts::PI / 32.0).cos()
+                        0.16 * ((x as f32 - 15.5) * std::f32::consts::PI / 32.0).cos_lm()
                             * ((y as f32 - 31.5) * std::f32::consts::PI * frequency as f32 / 32.0)
-                                .cos()
+                                .cos_lm()
                     } else {
                         0.0
                     };
@@ -2379,6 +2381,8 @@ mod tests {
 
 #[cfg(test)]
 mod protection_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
     #[test]
     fn coefficient_model_retiles_around_or_over_the_merge_search_blocks() {
@@ -2395,7 +2399,7 @@ mod protection_tests {
         for y in 0..64 {
             for x in 0..64 {
                 let ink = if (24..40).contains(&x) {
-                    0.12 * ((y as f32) * 0.4).sin()
+                    0.12 * ((y as f32) * 0.4).sin_lm()
                 } else {
                     0.0
                 };
@@ -2612,3 +2616,6 @@ mod protection_tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -603,11 +603,11 @@ fn choose(distance: f32, baseline: Choice, mut score: impl FnMut(Choice) -> f32)
     )
     .1;
     if lo < center && center < hi {
-        let (x0, x1, x2) = (lo.log2(), center.log2(), hi.log2());
+        let (x0, x1, x2) = (lo.log2_lm(), center.log2_lm(), hi.log2_lm());
         let a = ((middle - low) / (x1 - x0) - (high - middle) / (x2 - x1)) / (x0 - x2);
         let b = (middle - low) / (x1 - x0) - a * (x0 + x1);
         if a > 1e-12 {
-            let strength = 2f32.powf((-b / (2. * a)).clamp(x0, x2));
+            let strength = 2f32.powf_lm((-b / (2. * a)).clamp(x0, x2));
             trial(
                 &mut rows,
                 &mut score,
@@ -679,6 +679,8 @@ pub(crate) fn fit(
 
 #[cfg(test)]
 mod fit_tests {
+    #[allow(unused_imports)]
+    use crate::lm::Lm as _;
     use super::*;
 
     fn additive_scene() -> (Plane<f32>, Image3F, FrameBlocks, Vec<f32>) {
@@ -692,7 +694,7 @@ mod fit_tests {
                 source.row_mut(y)[x] = value;
                 recon.plane_row_mut(1, y)[x] = value + 0.004 * ((x + y) % 3) as f32;
                 recon.plane_row_mut(2, y)[x] = value;
-                layer[y * w + x] = 0.045 * (-0.5 * ((x as f32 - 15.3) / 0.8).powi(2)).exp();
+                layer[y * w + x] = 0.045 * (-0.5 * ((x as f32 - 15.3) / 0.8).powi(2)).exp_lm();
             }
         }
         let blocks = FrameBlocks {
@@ -883,7 +885,7 @@ mod fit_tests {
             match choice.quant_mul {
                 None => 10.,
                 Some(q) => {
-                    (choice.iters.abs_diff(2) as f32).powi(2) + (q / 0.46 / 0.8).log2().powi(2)
+                    (choice.iters.abs_diff(2) as f32).powi(2) + (q / 0.46 / 0.8).log2_lm().powi(2)
                 }
             }
         });
@@ -907,3 +909,6 @@ mod fit_tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;
