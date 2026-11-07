@@ -10,10 +10,19 @@ instruction set (246 of 348 files differed between AVX2 with FMA and plain scala
 
 ## Changes
 
-* **No instruction-set code.** The features `avx`, `sse`, `neon` and `wasm` and the directories `src/avx`, `src/sse`, `src/neon`, `src/wasm`
-  and `src/simd` are gone. The `cfg` conditions that named them in the rest of the source are now always false and are left alone (the
-  `unexpected_cfgs` lint is allowed for them). Nothing can switch an instruction-set path on by accident. The scalar code gives the same
-  bytes on Windows, Linux and wasm32.
+* **No fused multiply-add.** `fmla` and `f_fmla` are `a * b + c` on every target. They were fused on AArch64 and in builds with `fma` on, which would have given other bytes there.
+* **No upstream instruction-set code.** The features `avx`, `sse`, `neon` and `wasm` and the directories `src/avx`, `src/sse`, `src/neon`,
+  `src/wasm` and `src/simd` are gone. The `cfg` conditions that named them in the rest of the source are now always false and are left
+  alone (the `unexpected_cfgs` lint is allowed for them). The scalar code gives the same bytes on Windows, Linux and wasm32.
+* **AVX2 kernels that give the scalar bits (`src/vector.rs`).** Chosen at run time on x86-64 when the CPU has AVX2; every other target, and a
+  build that turns `fma` on for the scalar code too, runs the scalar code. The scalar functions stay where they were as the reference. The
+  kernels: the forward transforms 8 x 8, 16 x 16 and 32 x 32, the inverse transforms of the same sizes, the coefficient scoring kernel
+  (`sse_and_rate`, with and without levels) and the reconstruction quantizer (`recon_quantize`). The rules that keep the bits: the same
+  operations in the same order for each value, a multiply and an add where the scalar code has `a * b + c` (never a fused multiply-add),
+  rounding half away from zero found from the truncated value (exact), and every sum added up one value at a time in the scalar order (the
+  vector code finds the values, the adds stay in order, and a value that is not scored adds +0.0). The scalar code's table of
+  `numerator / q` quotients is a table of correctly rounded divisions, so the vector code divides. The `unsafe` of the intrinsics is only in `src/vector.rs`, each block with a `SAFETY` line.
+  The hidden module `recktek_kernels` (not part of the API) switches the kernels off and on and runs a kernel on either code, for the tests.
 * **No `extraslow` feature** (and no `cvvdp-lite` or `ssimu2-lite`, which carry instruction-set code of their own). `Speed::ExtraSlow` encodes
   as `Speed::Slow`.
 * **Maths through `libm`.** Every `powf`, `exp`, `exp2`, `ln`, `log2`, `atan2`, `cbrt` and `hypot` (and `sin`, `cos`, `tanh`, `ln_1p` in tests)
@@ -34,7 +43,9 @@ instruction set (246 of 348 files differed between AVX2 with FMA and plain scala
 ## Tests of the fork
 
 `cargo test --test recktek` (lent threads give the same bytes as none for 3 efforts with and without alpha; many lanes without a host run in
-order; NaN quality; the quality curve equals `libm`'s; flat grey pictures with upsampling) and `cargo test --lib thread_pool`.
+order; NaN quality; the quality curve equals `libm`'s; flat grey pictures with upsampling; each AVX2 kernel gives the scalar bits over zeros of
+both signs, ties, tiny and huge values, levels past `i32` and noise; whole files at 5 efforts, 5 qualities, 4 sizes, 1 and 4 lanes, grey and
+alpha are the same bytes with the AVX2 kernels on and off) and `cargo test --lib thread_pool`.
 
 Three of upstream's tests changed with the behaviour they check, all in `src/encode_image.rs`:
 

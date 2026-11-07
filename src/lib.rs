@@ -103,6 +103,7 @@ mod static_entropy_codes;
 mod thread_pool;
 mod upsampling;
 mod util;
+mod vector;
 mod vector_layers;
 mod weighted_predictor;
 mod xyb;
@@ -133,3 +134,86 @@ pub use noise::Grain;
 pub use orientation::Orientation;
 pub use thread_pool::{Parallel, SharedParallel};
 pub use util::EncodeError;
+
+/// Hooks for the tests of the ReckTEK fork (`tests/recktek.rs`): they switch the AVX2 kernels off and on, and run a kernel on the
+/// scalar code or on the AVX2 code with the same input. Not part of the API.
+#[doc(hidden)]
+pub mod recktek_kernels {
+    /// Turns the AVX2 kernels off or on for the whole process; the bytes of a file are the same either way.
+    pub fn set_vector_kernels(enabled: bool) {
+        crate::vector::set_enabled(enabled);
+    }
+
+    /// Whether this CPU can run the AVX2 kernels (when it cannot, the pairs below run the scalar code twice).
+    pub fn vector_kernels_available() -> bool {
+        crate::vector::available()
+    }
+
+    /// The 16 x 16 forward transform, scalar or AVX2.
+    pub fn dct16x16(vector: bool, input: &[f32; 256], output: &mut [f32; 256]) {
+        crate::vector::check::dct16x16(vector, input, output);
+    }
+
+    /// The 32 x 32 forward transform, scalar or AVX2.
+    pub fn dct32x32(vector: bool, input: &[f32; 1024], output: &mut [f32; 1024]) {
+        crate::vector::check::dct32x32(vector, input, output);
+    }
+
+    /// The 8 x 8 forward transform, scalar or AVX2.
+    pub fn dct8x8(vector: bool, input: &[f32; 64], output: &mut [f32; 64]) {
+        crate::vector::check::dct8x8(vector, input, output);
+    }
+
+    /// The inverse transforms of the three square sizes, scalar or AVX2.
+    pub fn inv_dct8x8(vector: bool, input: &[f32; 64], output: &mut [f32; 64]) {
+        crate::vector::check::inv_dct8x8(vector, input, output);
+    }
+
+    /// See [`inv_dct8x8`].
+    pub fn inv_dct16x16(vector: bool, input: &[f32; 256], output: &mut [f32; 256]) {
+        crate::vector::check::inv_dct16x16(vector, input, output);
+    }
+
+    /// See [`inv_dct8x8`].
+    pub fn inv_dct32x32(vector: bool, input: &[f32; 1024], output: &mut [f32; 1024]) {
+        crate::vector::check::inv_dct32x32(vector, input, output);
+    }
+
+    /// The reconstruction quantizer: the error of each coefficient into `coeff_error`, and the price of the levels when `rate` is set
+    /// (0 when not). `shape` is as for [`sse_and_rate`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn recon_quantize(
+        vector: bool,
+        rate: bool,
+        coeff: &[f32],
+        inverse: &[f32],
+        matrix: &[f32],
+        quant_scale: f32,
+        channel: usize,
+        shape: [usize; 4],
+        thresholds: &[f32; 4],
+        coeff_error: &mut [f32],
+        scan_pos: &[u32],
+    ) -> f32 {
+        crate::vector::check::recon_quantize(
+            vector, rate, coeff, inverse, matrix, quant_scale, channel, shape, thresholds, coeff_error, scan_pos,
+        )
+    }
+
+    /// The coefficient scoring kernel: `(sum of squares, non-zero count, level bits, last scan position)`. `shape` is width, height,
+    /// and the size of the block that is not scored (`cx`, `cy`); `levels` is filled when it is not empty.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sse_and_rate(
+        vector: bool,
+        coeff: &[f32],
+        inv_matrix: &[f32],
+        q_scaled: f32,
+        channel: usize,
+        shape: [usize; 4],
+        thresholds: &[f32; 4],
+        scan_pos: &[u32],
+        levels: &mut [i32],
+    ) -> (f32, usize, f32, u32) {
+        crate::vector::check::sse_and_rate(vector, coeff, inv_matrix, q_scaled, channel, shape, thresholds, scan_pos, levels)
+    }
+}

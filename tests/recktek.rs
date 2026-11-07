@@ -145,3 +145,291 @@ fn lossless_with_upsampling_is_not_a_panic() {
     jixel::encode_image(&flat_rgb, 21, 1, &config).unwrap();
     jixel::encode_image_gray(&tall_grey, 8, 19, &config).unwrap();
 }
+
+// The AVX2 kernels (src/vector.rs) give the bits of the scalar code. On a CPU without AVX2 both sides of these tests run the scalar code.
+
+use jixel::recktek_kernels;
+use std::sync::Mutex;
+
+/// The switch of the vector path is for the whole process, so the tests that flip it take turns.
+static SWITCH: Mutex<()> = Mutex::new(());
+
+fn random(state: &mut u64) -> f32 {
+    *state = state
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    ((*state >> 40) as u32) as f32 / (1u32 << 24) as f32
+}
+
+fn same_bits(a: &[f32], b: &[f32], what: &str) {
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        assert!(
+            x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()),
+            "{what}: value {i} is {x:e} ({:08x}) on AVX2 and {y:e} ({:08x}) scalar",
+            x.to_bits(),
+            y.to_bits()
+        );
+    }
+}
+
+/// Inputs of every size of number: zeros of both signs, ones, tiny, huge, and noise.
+fn transform_input(len: usize, kind: usize, state: &mut u64) -> Vec<f32> {
+    (0..len)
+        .map(|i| match kind {
+            0 => 0.0,
+            1 => {
+                if i % 2 == 0 {
+                    0.0
+                } else {
+                    -0.0
+                }
+            }
+            2 => 1.0,
+            3 => (random(state) - 0.5) * 2.0,
+            4 => (random(state) - 0.5) * 255.0,
+            5 => (random(state) - 0.5) * 1e-30,
+            6 => (random(state) - 0.5) * 1e38,
+            7 => (i as f32 - len as f32 / 2.0) * 0.5,
+            _ => {
+                if i % 7 == 0 {
+                    (random(state) - 0.5) * 1e4
+                } else {
+                    (random(state) - 0.5) * 3.0
+                }
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn the_avx2_transforms_give_the_scalar_bits() {
+    let mut state = 0x7261_6e64u64;
+    for kind in 0..9 {
+        for _ in 0..40 {
+            let input: [f32; 256] = transform_input(256, kind, &mut state).try_into().unwrap();
+            let (mut vector, mut scalar) = ([0.0f32; 256], [0.0f32; 256]);
+            recktek_kernels::dct16x16(true, &input, &mut vector);
+            recktek_kernels::dct16x16(false, &input, &mut scalar);
+            same_bits(&vector, &scalar, &format!("16 x 16, input kind {kind}"));
+
+            let input: [f32; 1024] = transform_input(1024, kind, &mut state).try_into().unwrap();
+            let (mut vector, mut scalar) = ([0.0f32; 1024], [0.0f32; 1024]);
+            recktek_kernels::dct32x32(true, &input, &mut vector);
+            recktek_kernels::dct32x32(false, &input, &mut scalar);
+            same_bits(&vector, &scalar, &format!("32 x 32, input kind {kind}"));
+            let inverse: [f32; 1024] = transform_input(1024, kind, &mut state).try_into().unwrap();
+            recktek_kernels::inv_dct32x32(true, &inverse, &mut vector);
+            recktek_kernels::inv_dct32x32(false, &inverse, &mut scalar);
+            same_bits(&vector, &scalar, &format!("inverse 32 x 32, input kind {kind}"));
+
+            let inverse: [f32; 256] = transform_input(256, kind, &mut state).try_into().unwrap();
+            let (mut vector, mut scalar) = ([0.0f32; 256], [0.0f32; 256]);
+            recktek_kernels::inv_dct16x16(true, &inverse, &mut vector);
+            recktek_kernels::inv_dct16x16(false, &inverse, &mut scalar);
+            same_bits(&vector, &scalar, &format!("inverse 16 x 16, input kind {kind}"));
+
+            let input: [f32; 64] = transform_input(64, kind, &mut state).try_into().unwrap();
+            let (mut vector, mut scalar) = ([0.0f32; 64], [0.0f32; 64]);
+            recktek_kernels::dct8x8(true, &input, &mut vector);
+            recktek_kernels::dct8x8(false, &input, &mut scalar);
+            same_bits(&vector, &scalar, &format!("8 x 8, input kind {kind}"));
+            recktek_kernels::inv_dct8x8(true, &input, &mut vector);
+            recktek_kernels::inv_dct8x8(false, &input, &mut scalar);
+            same_bits(&vector, &scalar, &format!("inverse 8 x 8, input kind {kind}"));
+        }
+    }
+}
+
+#[test]
+fn the_avx2_reconstruction_quantizer_gives_the_scalar_bits() {
+    let mut state = 0x7265_636fu64;
+    for (width, height, cx, cy) in [
+        (8usize, 8usize, 1usize, 1usize),
+        (16, 8, 2, 1),
+        (16, 16, 2, 2),
+        (32, 16, 4, 2),
+        (32, 32, 4, 4),
+        (64, 64, 8, 8),
+    ] {
+        let size = width * height;
+        let scan: Vec<u32> = (0..size)
+            .map(|i| (i as u32).wrapping_mul(2_654_435_761) % 4096)
+            .collect();
+        for case in 0..40 {
+            let scale = [0.2f32, 3.0, 200.0, 9000.0, 4.0e9][case % 5];
+            let inverse: Vec<f32> = (0..size).map(|_| 0.001 + random(&mut state) * 0.5).collect();
+            let matrix: Vec<f32> = (0..size).map(|_| 0.5 + random(&mut state) * 30.0).collect();
+            let mut coeff: Vec<f32> = (0..size).map(|_| (random(&mut state) - 0.5) * scale).collect();
+            for (i, value) in [
+                0.0f32,
+                -0.0,
+                0.5,
+                -0.5,
+                1.5,
+                -1.5,
+                2.5,
+                0.49999997,
+                -0.50000006,
+                63.5,
+                -64.5,
+            ]
+            .iter()
+            .enumerate()
+            {
+                coeff[(i * 13) % size] = value / (inverse[(i * 13) % size] * 1.25);
+            }
+            let thresholds: [f32; 4] = std::array::from_fn(|_| 0.3 + random(&mut state) * 0.4);
+            for channel in 0..3 {
+                for rate in [false, true] {
+                    let mut vector_error = vec![f32::from_bits(0x7fc0_0001); size];
+                    let mut scalar_error = vector_error.clone();
+                    let run = |vector: bool, error: &mut Vec<f32>| {
+                        recktek_kernels::recon_quantize(
+                            vector,
+                            rate,
+                            &coeff,
+                            &inverse,
+                            &matrix,
+                            1.25,
+                            channel,
+                            [width, height, cx, cy],
+                            &thresholds,
+                            error,
+                            &scan,
+                        )
+                    };
+                    let vector_price = run(true, &mut vector_error);
+                    let scalar_price = run(false, &mut scalar_error);
+                    let what = format!("{width}x{height} case {case} channel {channel} rate {rate}");
+                    assert_eq!(vector_price.to_bits(), scalar_price.to_bits(), "price, {what}");
+                    same_bits(&vector_error, &scalar_error, &format!("errors, {what}"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_avx2_scoring_kernel_gives_the_scalar_bits() {
+    let mut state = 0x5ee5_a11du64;
+    for (width, height, cx, cy) in [
+        (8usize, 8usize, 1usize, 1usize),
+        (16, 8, 2, 1),
+        (8, 16, 1, 2),
+        (16, 16, 2, 2),
+        (32, 16, 4, 2),
+        (32, 32, 4, 4),
+        (64, 32, 8, 4),
+        (64, 64, 8, 8),
+    ] {
+        let size = width * height;
+        let scan: Vec<u32> = (0..size)
+            .map(|i| (i as u32).wrapping_mul(2_654_435_761) % 4096)
+            .collect();
+        for case in 0..60 {
+            // scales: tiny, ordinary, past the table of small levels, and past the range of an i32
+            let scale = [0.2f32, 3.0, 200.0, 9000.0, 4.0e9][case % 5];
+            let inverse: Vec<f32> = (0..size).map(|_| 0.001 + random(&mut state) * 0.5).collect();
+            let mut coeff: Vec<f32> = (0..size).map(|_| (random(&mut state) - 0.5) * scale).collect();
+            // exact ties, zeros of both signs and the neighbours of a half
+            for (i, value) in [
+                0.0f32,
+                -0.0,
+                0.5,
+                -0.5,
+                1.5,
+                -1.5,
+                2.5,
+                0.49999997,
+                -0.50000006,
+                63.5,
+                -64.5,
+            ]
+            .iter()
+            .enumerate()
+            {
+                coeff[(i * 13) % size] = value / (inverse[(i * 13) % size] * 1.25);
+            }
+            let thresholds: [f32; 4] = std::array::from_fn(|_| 0.3 + random(&mut state) * 0.4);
+            for channel in 0..3 {
+                for save in [false, true] {
+                    let mut vector_levels = if save { vec![i32::MAX; size] } else { Vec::new() };
+                    let mut scalar_levels = vector_levels.clone();
+                    let run = |vector: bool, levels: &mut Vec<i32>| {
+                        recktek_kernels::sse_and_rate(
+                            vector,
+                            &coeff,
+                            &inverse,
+                            1.25,
+                            channel,
+                            [width, height, cx, cy],
+                            &thresholds,
+                            &scan,
+                            levels,
+                        )
+                    };
+                    let (v_sse, v_nz, v_bits, v_scan) = run(true, &mut vector_levels);
+                    let (s_sse, s_nz, s_bits, s_scan) = run(false, &mut scalar_levels);
+                    let what = format!("{width}x{height} case {case} channel {channel} save {save}");
+                    assert_eq!(v_sse.to_bits(), s_sse.to_bits(), "sum of squares, {what}");
+                    assert_eq!(v_nz, s_nz, "non-zero count, {what}");
+                    assert_eq!(v_bits.to_bits(), s_bits.to_bits(), "level bits, {what}");
+                    assert_eq!(v_scan, s_scan, "last scan position, {what}");
+                    assert_eq!(vector_levels, scalar_levels, "levels, {what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_avx2_path_gives_the_same_file_bytes() {
+    let _turn = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    let pictures = [
+        (picture(300, 200, 3), 300usize, 200usize),
+        (picture(97, 61, 3), 97, 61),
+        (picture(257, 130, 3), 257, 130),
+        (picture(64, 64, 3), 64, 64),
+    ];
+    for (rgb, width, height) in &pictures {
+        for speed in [
+            Speed::UltraFast,
+            Speed::Fastest,
+            Speed::Fast,
+            Speed::Medium,
+            Speed::Slow,
+        ] {
+            for quality in [20.0f32, 55.0, 80.0, 95.0, 100.0] {
+                for threads in [1usize, 4] {
+                    let c = config(speed, threads).with_quality(quality);
+                    recktek_kernels::set_vector_kernels(true);
+                    let on = jixel::encode_image(rgb, *width, *height, &c).unwrap();
+                    recktek_kernels::set_vector_kernels(false);
+                    let off = jixel::encode_image(rgb, *width, *height, &c).unwrap();
+                    recktek_kernels::set_vector_kernels(true);
+                    assert_eq!(
+                        on, off,
+                        "{width}x{height} {speed:?} quality {quality} on {threads} threads"
+                    );
+                }
+            }
+        }
+    }
+    let grey = picture(150, 90, 1);
+    let rgba = picture(130, 90, 4);
+    for speed in [Speed::Fastest, Speed::Fast, Speed::Medium] {
+        let c = config(speed, 1);
+        recktek_kernels::set_vector_kernels(true);
+        let on = (
+            jixel::encode_image_gray(&grey, 150, 90, &c).unwrap(),
+            jixel::encode_image_with_alpha(&rgba, 130, 90, &c).unwrap(),
+        );
+        recktek_kernels::set_vector_kernels(false);
+        let off = (
+            jixel::encode_image_gray(&grey, 150, 90, &c).unwrap(),
+            jixel::encode_image_with_alpha(&rgba, 130, 90, &c).unwrap(),
+        );
+        recktek_kernels::set_vector_kernels(true);
+        assert_eq!(on, off, "grey and alpha at {speed:?}");
+    }
+}

@@ -1114,7 +1114,7 @@ fn luma_coefficient_error(
     error: &mut [f32],
 ) {
     let width = cx * 8;
-    crate::inflated_cost::recon_quantize_scalar::<true, false>(
+    crate::vector::recon_quantize::<true, false>(
         y,
         inverse_matrix_for(ctx, strategy, 1),
         matrix_for(ctx, strategy, 1),

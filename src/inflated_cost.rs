@@ -39,13 +39,13 @@ use crate::dct::{DctInput, IdctMethods, fmla};
 use crate::image::{Image3F, Plane};
 use std::sync::OnceLock;
 
-const R_NZ_BASE: f32 = 1.6;
+pub(crate) const R_NZ_BASE: f32 = 1.6;
 /// Cost of each zero token the coder emits while walking the scan order up to
 /// the last nonzero (review-3 §1: the estimator previously priced only the
 /// nonzeros, under-pricing large transforms with sparse late coefficients).
 pub(crate) const R_ZERO: f32 = 0.5;
-const R_MAG: f32 = 1.0;
-const R_HEADER: f32 = 0.4;
+pub(crate) const R_MAG: f32 = 1.0;
+pub(crate) const R_HEADER: f32 = 0.4;
 // Per-channel distortion weights (X, Y, B).
 pub(crate) static CHANNEL_WEIGHT: [f32; 3] = [0.30, 1.0, 0.28];
 
@@ -111,7 +111,7 @@ fn select_sse_and_rate_fn() -> SseAndRateFn {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     {
-        sse_and_rate_scalar::<true>
+        crate::vector::sse_and_rate_fixed::<true>
     }
 }
 
@@ -161,7 +161,7 @@ fn select_sse_and_quantize_fn() -> SseAndQuantizeFn {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     {
-        sse_and_rate_scalar_impl::<true, true>
+        crate::vector::sse_and_quantize::<true>
     }
 }
 
@@ -1119,9 +1119,9 @@ fn default_kernels<'a>(
 ) -> ReconKernels<'a> {
     ReconKernels {
         quantize: if input.quantization.compute_rate {
-            recon_quantize_scalar::<true, true>
+            crate::vector::recon_quantize::<true, true>
         } else {
-            recon_quantize_scalar::<true, false>
+            crate::vector::recon_quantize::<true, false>
         },
         ssim: ssim_deficit_dispatch_kernel,
         prepare: prepare_reconstruction_scalar,
@@ -1156,9 +1156,9 @@ fn recon_dist_and_rate_default(
         input,
         &ReconKernels {
             quantize: if input.quantization.compute_rate {
-                recon_quantize_scalar::<true, true>
+                crate::vector::recon_quantize::<true, true>
             } else {
-                recon_quantize_scalar::<true, false>
+                crate::vector::recon_quantize::<true, false>
             },
             ssim: ssim_deficit_dispatch_kernel,
             prepare: prepare_reconstruction_scalar,

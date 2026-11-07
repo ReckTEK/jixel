@@ -28,25 +28,7 @@
  */
 use std::sync::OnceLock;
 
-#[cfg(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    target_arch = "aarch64"
-))]
-#[inline(always)]
-pub(crate) fn fmla(a: f32, b: f32, c: f32) -> f32 {
-    f32::mul_add(a, b, c)
-}
-
-#[cfg(not(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    target_arch = "aarch64"
-)))]
+// Never fused: a fused multiply-add on one target would give other bytes than on the rest.
 #[inline(always)]
 pub(crate) fn fmla(a: f32, b: f32, c: f32) -> f32 {
     a * b + c
@@ -505,7 +487,12 @@ fn select_idct_methods() -> IdctMethods {
         all(target_arch = "aarch64", feature = "neon"),
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
-    IdctMethods::scalar()
+    IdctMethods {
+        idct8x8: crate::vector::inv_dct8x8,
+        idct16x16: crate::vector::inv_dct16x16,
+        idct32x32: crate::vector::inv_dct32x32,
+        ..IdctMethods::scalar()
+    }
 }
 
 pub(crate) fn selected_idct_methods() -> &'static IdctMethods {
@@ -596,7 +583,7 @@ fn select_dct() -> DctFn<8, 8, 64> {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     |input, output| {
-        dct8x8_scalar_input(input, output);
+        crate::vector::dct8x8(input, output);
     }
 }
 
@@ -628,7 +615,7 @@ pub(crate) fn dct8x8_scalar(input: &[f32; 64], output: &mut [f32; 64]) {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
-fn dct8x8_scalar_input(input: DctInput<'_, 8, 8>, output: &mut [f32; 64]) {
+pub(crate) fn dct8x8_scalar_input(input: DctInput<'_, 8, 8>, output: &mut [f32; 64]) {
     let mut tmp = [0.0f32; 64];
 
     for (y, tmp) in tmp.as_chunks_mut::<8>().0.iter_mut().enumerate() {
@@ -975,7 +962,7 @@ fn select_dct_16x16() -> DctFn<16, 16, 256> {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     |input, output| {
-        dct16x16_scalar_input(input, output);
+        crate::vector::dct16x16(input, output);
     }
 }
 
@@ -1007,7 +994,7 @@ pub(crate) fn dct16x16_scalar(input: &[f32; 256], output: &mut [f32; 256]) {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
-fn dct16x16_scalar_input(input: DctInput<'_, 16, 16>, output: &mut [f32; 256]) {
+pub(crate) fn dct16x16_scalar_input(input: DctInput<'_, 16, 16>, output: &mut [f32; 256]) {
     let mut after_col_dct = [0.0f32; 256];
     let mut col = [0.0f32; 16];
     for u in 0..16 {
@@ -1952,7 +1939,7 @@ fn select_dct_32x32() -> DctFn<32, 32, 1024> {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     |input, output| {
-        dct32x32_scalar_input(input, output);
+        crate::vector::dct32x32(input, output);
     }
 }
 
@@ -1977,7 +1964,7 @@ pub(crate) fn dct32x32_scalar(input: &[f32; 1024], output: &mut [f32; 1024]) {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
-fn dct32x32_scalar_input(input: DctInput<'_, 32, 32>, output: &mut [f32; 1024]) {
+pub(crate) fn dct32x32_scalar_input(input: DctInput<'_, 32, 32>, output: &mut [f32; 1024]) {
     let mut after_col_dct = [0.0f32; 1024];
     let mut col = [0.0f32; 32];
     for u in 0..32 {
