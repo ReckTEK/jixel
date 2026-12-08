@@ -2975,7 +2975,7 @@ mod protection_tests {
         for y in 0..64 {
             for x in 0..64 {
                 let ink = if (24..40).contains(&x) {
-                    0.12 * ((y as f32) * 0.4).sin()
+                    0.12 * ((y as f32) * 0.4).sin_lm()
                 } else {
                     0.0
                 };
@@ -3192,3 +3192,6 @@ mod protection_tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

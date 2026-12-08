@@ -130,7 +130,7 @@ impl FlipBudget {
             .unwrap_or(0);
         let (lo, hi) = (FLIP_SCHEDULE[at], FLIP_SCHEDULE[at + 1]);
         let t = (distance - lo.0) / (hi.0 - lo.0);
-        let geometric = |a: f32, b: f32| a * (b / a).powf(t);
+        let geometric = |a: f32, b: f32| a * (b / a).powf_lm(t);
         Some(Self {
             blur: geometric(lo.1, hi.1),
             min_gain: geometric(lo.2, hi.2),
@@ -633,3 +633,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

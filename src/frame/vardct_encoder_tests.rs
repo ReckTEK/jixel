@@ -96,7 +96,7 @@ fn function_field_race_preserves_offsets_and_exact_fallback() {
                     let x = x as f64 / (width - 1) as f64;
                     let y = y as f64 / (height - 1) as f64;
                     let s = ((x - 0.51) / 0.49).powi(2) + 0.55 * ((y - 0.47) / 0.53).powi(2);
-                    (255.0 * (-3.367 * s).exp()).round_ties_even() as u8
+                    (255.0 * (-3.367 * s).exp_lm()).round_ties_even() as u8
                 })
             })
             .collect(),
@@ -219,3 +219,6 @@ fn function_field_race_preserves_offsets_and_exact_fallback() {
     }
     assert!(saw_smaller_frame, "function candidate was never selected");
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

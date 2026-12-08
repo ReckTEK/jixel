@@ -81,8 +81,8 @@ static PROFILE_TEMPLATES: LazyLock<[[[f64; PROFILE_LEN]; OFFSETS.len()]; WIDTHS.
             OFFSETS.map(|offset| {
                 std::array::from_fn(|i| {
                     let t = (i as i32 - PROFILE_REACH) as f32 * 0.5;
-                    ((-0.5 * ((t - offset) / sigma).powi(2)).exp()
-                        - (-0.5 * ((t + offset) / sigma).powi(2)).exp()) as f64
+                    ((-0.5 * ((t - offset) / sigma).powi(2)).exp_lm()
+                        - (-0.5 * ((t + offset) / sigma).powi(2)).exp_lm()) as f64
                 })
             })
         })
@@ -100,7 +100,7 @@ struct Target {
 impl Target {
     fn new() -> Self {
         let mut kernel: Vec<f32> = (-6..=6)
-            .map(|j| (-0.5 * (j as f32 / 2.0).powi(2)).exp())
+            .map(|j| (-0.5 * (j as f32 / 2.0).powi(2)).exp_lm())
             .collect();
         let sum: f32 = kernel.iter().sum();
         kernel.iter_mut().for_each(|value| *value /= sum);
@@ -194,7 +194,7 @@ fn in_frame(curve: &[Point<f32>], w: usize, h: usize) -> bool {
 
 /// Bits of one double-delta coordinate under a flat adaptive-code guess.
 fn delta_bits(value: i32) -> f64 {
-    1.0 + 2.0 * (1.0 + pack_signed(value) as f64).log2()
+    1.0 + 2.0 * (1.0 + pack_signed(value) as f64).log2_lm()
 }
 
 const DELTA_TABLE_REACH: i32 = 1024;
@@ -795,8 +795,8 @@ mod tests {
                 let t = j as f32 * 0.5;
                 [
                     0.0,
-                    (-0.5 * ((t - offset) / sigma).powi(2)).exp()
-                        - (-0.5 * ((t + offset) / sigma).powi(2)).exp(),
+                    (-0.5 * ((t - offset) / sigma).powi(2)).exp_lm()
+                        - (-0.5 * ((t + offset) / sigma).powi(2)).exp_lm(),
                     0.0,
                 ]
             })
@@ -817,7 +817,7 @@ mod tests {
         let mut source = Image3F::new(w, h);
         for y in 0..h {
             for x in 0..w {
-                let value = 0.4 + 0.2 * ((y as f32 - 35.3 - 0.31 * x as f32) / 0.7).tanh();
+                let value = 0.4 + 0.2 * ((y as f32 - 35.3 - 0.31 * x as f32) / 0.7).tanh_lm();
                 source.plane_row_mut(1, y)[x] = value;
                 source.plane_row_mut(2, y)[x] = value;
             }
@@ -849,3 +849,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -28,25 +28,7 @@
  */
 use std::sync::OnceLock;
 
-#[cfg(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    target_arch = "aarch64"
-))]
-#[inline(always)]
-pub(crate) fn fmla(a: f32, b: f32, c: f32) -> f32 {
-    f32::mul_add(a, b, c)
-}
-
-#[cfg(not(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    target_arch = "aarch64"
-)))]
+// Never fused: a fused multiply-add on one target would give other bytes than on the rest.
 #[inline(always)]
 pub(crate) fn fmla(a: f32, b: f32, c: f32) -> f32 {
     a * b + c
@@ -505,7 +487,12 @@ fn select_idct_methods() -> IdctMethods {
         all(target_arch = "aarch64", feature = "neon"),
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
-    IdctMethods::scalar()
+    IdctMethods {
+        idct8x8: crate::vector::inv_dct8x8,
+        idct16x16: crate::vector::inv_dct16x16,
+        idct32x32: crate::vector::inv_dct32x32,
+        ..IdctMethods::scalar()
+    }
 }
 
 pub(crate) fn selected_idct_methods() -> &'static IdctMethods {
@@ -596,7 +583,7 @@ fn select_dct() -> DctFn<8, 8, 64> {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     |input, output| {
-        dct8x8_scalar_input(input, output);
+        crate::vector::dct8x8(input, output);
     }
 }
 
@@ -628,7 +615,7 @@ pub(crate) fn dct8x8_scalar(input: &[f32; 64], output: &mut [f32; 64]) {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
-fn dct8x8_scalar_input(input: DctInput<'_, 8, 8>, output: &mut [f32; 64]) {
+pub(crate) fn dct8x8_scalar_input(input: DctInput<'_, 8, 8>, output: &mut [f32; 64]) {
     let mut tmp = [0.0f32; 64];
 
     for (y, tmp) in tmp.as_chunks_mut::<8>().0.iter_mut().enumerate() {
@@ -975,7 +962,7 @@ fn select_dct_16x16() -> DctFn<16, 16, 256> {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     |input, output| {
-        dct16x16_scalar_input(input, output);
+        crate::vector::dct16x16(input, output);
     }
 }
 
@@ -1007,7 +994,7 @@ pub(crate) fn dct16x16_scalar(input: &[f32; 256], output: &mut [f32; 256]) {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
-fn dct16x16_scalar_input(input: DctInput<'_, 16, 16>, output: &mut [f32; 256]) {
+pub(crate) fn dct16x16_scalar_input(input: DctInput<'_, 16, 16>, output: &mut [f32; 256]) {
     let mut after_col_dct = [0.0f32; 256];
     let mut col = [0.0f32; 16];
     for u in 0..16 {
@@ -1952,7 +1939,7 @@ fn select_dct_32x32() -> DctFn<32, 32, 1024> {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     |input, output| {
-        dct32x32_scalar_input(input, output);
+        crate::vector::dct32x32(input, output);
     }
 }
 
@@ -1977,7 +1964,7 @@ pub(crate) fn dct32x32_scalar(input: &[f32; 1024], output: &mut [f32; 1024]) {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
-fn dct32x32_scalar_input(input: DctInput<'_, 32, 32>, output: &mut [f32; 1024]) {
+pub(crate) fn dct32x32_scalar_input(input: DctInput<'_, 32, 32>, output: &mut [f32; 1024]) {
     let mut after_col_dct = [0.0f32; 1024];
     let mut col = [0.0f32; 32];
     for u in 0..32 {
@@ -3030,7 +3017,7 @@ mod tests {
     #[test]
     fn dct64_family_dispatch_matches_scalar_with_strided_input() {
         let square = std::array::from_fn::<_, 4096, _>(|i| {
-            ((i as f32 * 0.013).sin() + (i as f32 * 0.007).cos()) * 0.5
+            ((i as f32 * 0.013).sin_lm() + (i as f32 * 0.007).cos_lm()) * 0.5
         });
         let mut square_strided = vec![f32::NAN; 64 * 69];
         for y in 0..64 {
@@ -3043,7 +3030,7 @@ mod tests {
         assert_close(&actual_square, &expected_square, "dct64x64");
 
         let tall = std::array::from_fn::<_, 2048, _>(|i| {
-            ((i as f32 * 0.017).sin() - (i as f32 * 0.005).cos()) * 0.5
+            ((i as f32 * 0.017).sin_lm() - (i as f32 * 0.005).cos_lm()) * 0.5
         });
         let mut tall_strided = vec![f32::NAN; 64 * 37];
         for y in 0..64 {
@@ -3056,7 +3043,7 @@ mod tests {
         assert_close(&actual_tall, &expected_tall, "dct64x32");
 
         let wide = std::array::from_fn::<_, 2048, _>(|i| {
-            ((i as f32 * 0.019).cos() + (i as f32 * 0.003).sin()) * 0.5
+            ((i as f32 * 0.019).cos_lm() + (i as f32 * 0.003).sin_lm()) * 0.5
         });
         let mut wide_strided = vec![f32::NAN; 32 * 71];
         for y in 0..32 {
@@ -3117,7 +3104,7 @@ mod tests {
     fn strided_input_matches_flat_input() {
         let mut flat = [0.0f32; 64];
         for (i, value) in flat.iter_mut().enumerate() {
-            *value = (i as f32 * 0.37).sin();
+            *value = (i as f32 * 0.37).sin_lm();
         }
         let mut strided = [f32::NAN; 8 * 13];
         for y in 0..8 {
@@ -3271,7 +3258,7 @@ mod tests {
             for (nn, xv) in x.iter_mut().enumerate() {
                 *xv = (std::f32::consts::PI * (2.0 * nn as f32 + 1.0) * k0 as f32
                     / (2.0 * n as f32))
-                    .cos();
+                    .cos_lm();
             }
             dct1d_32(&mut x);
             let (mut mi, mut mv) = (0usize, 0.0f32);
@@ -3470,7 +3457,7 @@ mod tests {
         let input = std::array::from_fn::<_, 64, _>(|i| {
             let x = (i % 8) as f32;
             let y = (i / 8) as f32;
-            0.31 * x - 0.17 * y + (x * y * 0.23).sin()
+            0.31 * x - 0.17 * y + (x * y * 0.23).sin_lm()
         });
         let mut coeffs = [0.0f32; 64];
         identity8x8(DctInput::from_flat(&input), &mut coeffs);
@@ -3489,7 +3476,7 @@ mod tests {
         let input = std::array::from_fn::<_, 64, _>(|i| {
             let x = (i % 8) as f32;
             let y = (i / 8) as f32;
-            (0.37 * x + 0.61 * y).sin() + 0.07 * x * y
+            (0.37 * x + 0.61 * y).sin_lm() + 0.07 * x * y
         });
         let mut coeffs = [0.0f32; 64];
         dct2x2_8x8(DctInput::from_flat(&input), &mut coeffs);
@@ -3503,3 +3490,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

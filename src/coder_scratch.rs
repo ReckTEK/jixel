@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn coder_scratch_constructs_on_a_small_stack() {
-        crate::thread_pool::ThreadPool::on_small_stack(|| {
+        crate::thread_pool::on_small_stack(|| {
             let _scratch = CoderScratch::default();
         });
     }

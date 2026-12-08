@@ -88,7 +88,7 @@ pub(super) fn lm_texture_factor(linear: &Image3F) -> f32 {
     } else {
         LM_GRAD_EXP_TEXTURED
     };
-    ratio.clamp(0.13, 4.3).powf(exp)
+    ratio.clamp(0.13, 4.3).powf_lm(exp)
 }
 
 /// Integer lattice of the plain lossy-modular arm. Squeeze rounds its
@@ -226,3 +226,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

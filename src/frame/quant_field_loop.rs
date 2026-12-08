@@ -550,7 +550,7 @@ pub(super) fn run_quant_field_loop(
         let recon = want_recon.then(|| std::mem::replace(&mut cur.recon, Image3F::new(0, 0)));
         return finish(cur, *distp, recon);
     }
-    let rate_term = |bits: f32| 100.0 * (bits / ref_bits).ln();
+    let rate_term = |bits: f32| 100.0 * (bits / ref_bits).ln_lm();
     let mut cur_bits = ref_bits;
 
     // ---- Selection-scale race (synthetic content) ----
@@ -2406,3 +2406,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

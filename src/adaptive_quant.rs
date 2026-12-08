@@ -803,6 +803,7 @@ pub(crate) fn dirty_log2p1f(x: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use crate::lm::Lm as _;
     use super::{
         AqMapScratch, Image3F, ImageB, chroma_hf_stats_scalar, dirty_log2f, dirty_log2p1f,
         fill_quant_field_scalar, selected_chroma_hf_stats_fn, selected_fill_quant_field_fn,
@@ -870,7 +871,7 @@ mod tests {
                         // Deterministic, non-flat content so the modulations
                         // actually differ block to block.
                         let t = (x * 7 + y * 13 + c * 29) as f32;
-                        *v = (t * 0.017).sin() * 0.4 + c as f32 * 0.05;
+                        *v = (t * 0.017).sin_lm() * 0.4 + c as f32 * 0.05;
                     }
                 }
             }
@@ -903,7 +904,7 @@ mod tests {
         let mut worst_x = 0.0f32;
         let mut x = 1.0e-6f32;
         while x <= 1.0e6 {
-            let error = (dirty_log2f(x) - x.log2()).abs();
+            let error = (dirty_log2f(x) - x.log2_lm()).abs();
             if error > max_abs {
                 max_abs = error;
                 worst_x = x;
@@ -923,7 +924,7 @@ mod tests {
         let mut worst_x = 0.0f32;
         let mut x = 1.0e-6f32;
         while x <= 5.0e6 {
-            let reference = ((x as f64).ln_1p() / std::f64::consts::LN_2) as f32;
+            let reference = ((x as f64).ln_1p_lm() / std::f64::consts::LN_2) as f32;
             let error = (dirty_log2p1f(x) - reference).abs();
             if error > max_abs {
                 max_abs = error;
@@ -1132,3 +1133,6 @@ mod alpha_aq_tests {
         assert!((f[1] - 128.0 / 255.0).abs() < 1e-6);
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

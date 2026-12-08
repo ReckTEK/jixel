@@ -291,7 +291,7 @@ mod tests {
         let points: Vec<_> = (0..193)
             .map(|i| {
                 let t = (i / 2) as f32;
-                Point::new(t * 11.3, t * 1.4 + (t * 0.16).sin() * 19.0)
+                Point::new(t * 11.3, t * 1.4 + (t * 0.16).sin_lm() * 19.0)
             })
             .collect();
         let line = Polyline::new(&ctx, &points);
@@ -316,3 +316,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

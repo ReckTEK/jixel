@@ -180,7 +180,7 @@ fn group_order_key(
     let (dx, dy) = (center.0 - w / 2.0, center.1 - h / 2.0);
     // Both the dimensions and the group coordinates come from usize.
     let radius = fast_hypot_f64(dx, dy);
-    let angle = dx.atan2(-dy).rem_euclid(std::f64::consts::TAU);
+    let angle = dx.atan2_lm(-dy).rem_euclid(std::f64::consts::TAU);
     let g = group_dim as f64;
     match group_order {
         crate::GroupOrder::Diagonals => {
@@ -246,3 +246,6 @@ mod tests {
         assert_eq!(pass0, pass1);
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

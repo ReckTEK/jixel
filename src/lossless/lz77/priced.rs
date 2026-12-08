@@ -63,7 +63,7 @@ impl LiteralPrices {
                 if count == 0 {
                     0.0
                 } else {
-                    (totals[i / PRICE_SYMBOLS] as f32 / count as f32).log2()
+                    (totals[i / PRICE_SYMBOLS] as f32 / count as f32).log2_lm()
                 }
             })
             .collect();
@@ -576,3 +576,6 @@ pub(in crate::lossless) fn lz77_compress_optimal<T: LiteralToken>(
     }
     Some(out)
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

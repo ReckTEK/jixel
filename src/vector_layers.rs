@@ -87,7 +87,7 @@ pub(crate) fn coverage_steps(distance: f32) -> u32 {
 /// Size of the band frame relative to its size at 16 levels: measured
 /// 0.39 at 2 levels, 0.60 at 5, 0.72 at 8, 0.82 at 10.
 pub(crate) fn band_bytes_ratio(steps: u32) -> f64 {
-    ((steps.max(1) as f64).log2() + 1.0) / 5.0
+    ((steps.max(1) as f64).log2_lm() + 1.0) / 5.0
 }
 
 /// Bytes the VarDCT encode of the same image would take at `distance`,
@@ -96,10 +96,10 @@ pub(crate) const VARDCT_BYTES_MARGIN: f64 = 1.39;
 
 pub(crate) fn vardct_bytes(rgb: &[u8], width: usize, height: usize, distance: f32) -> f64 {
     let d = distance.max(0.1);
-    let cost: [f32; 256] = std::array::from_fn(|v| (1.0 + v as f32 / (4.0 * d)).log2());
+    let cost: [f32; 256] = std::array::from_fn(|v| (1.0 + v as f32 / (4.0 * d)).log2_lm());
     let mut bits = 0.0;
     visit_edges(rgb, width, height, |v| bits += f64::from(cost[v]));
-    1.16 * bits / 8.0 * d.powf(-0.41) as f64
+    1.16 * bits / 8.0 * d.powf_lm(-0.41) as f64
 }
 
 /// Evaluate the edge budget at several distances from one image traversal.
@@ -119,9 +119,9 @@ pub(crate) fn vardct_bytes_from_edges(counts: &[usize; 256], distance: f32) -> f
         .iter()
         .enumerate()
         .skip(1)
-        .map(|(v, &count)| count as f64 * f64::from((1.0 + v as f32 / (4.0 * d)).log2()))
+        .map(|(v, &count)| count as f64 * f64::from((1.0 + v as f32 / (4.0 * d)).log2_lm()))
         .sum();
-    1.16 * bits / 8.0 * d.powf(-0.41) as f64
+    1.16 * bits / 8.0 * d.powf_lm(-0.41) as f64
 }
 
 fn visit_edges(rgb: &[u8], width: usize, height: usize, mut visit: impl FnMut(usize)) {
@@ -1203,3 +1203,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

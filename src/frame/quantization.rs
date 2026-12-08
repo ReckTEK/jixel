@@ -81,7 +81,7 @@ fn quant_dc(distance: f32) -> f32 {
     let k_dc_quant_pow = 0.57f32;
     let k_dc_quant = 1.12f32;
     let k_dc_mul = 2.9f32;
-    let effective = k_dc_mul * (distance / k_dc_mul).powf(k_dc_quant_pow);
+    let effective = k_dc_mul * (distance / k_dc_mul).powf_lm(k_dc_quant_pow);
     let effective = f32::clamp(effective, 0.5 * distance, distance);
     (k_dc_quant / effective).min(50.0) * refine * vlq
 }
@@ -188,9 +188,9 @@ static CHROMA_DC_GROWTH: [f32; 2] = [0.75, 0.5];
 fn chroma_dc_steps(qdc: f32) -> [f32; 3] {
     let growth = (quant_dc(CHROMA_DC_GROWTH_DISTANCE) / qdc).max(1.0);
     [
-        X_DC_STEP * growth.powf(CHROMA_DC_GROWTH[0] - 1.0),
+        X_DC_STEP * growth.powf_lm(CHROMA_DC_GROWTH[0] - 1.0),
         1.0,
-        growth.powf(CHROMA_DC_GROWTH[1] - 1.0),
+        growth.powf_lm(CHROMA_DC_GROWTH[1] - 1.0),
     ]
 }
 
@@ -298,3 +298,6 @@ mod tests {
         check(dc_steps_in_range([1.0; 3], 100.0, &coded));
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

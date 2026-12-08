@@ -171,8 +171,8 @@ impl Pyramid {
         } else {
             soft_focus_strength(xyb)
         };
-        let luma_bands = SOFT_FOCUS_LUMA_BANDS.map(|b| b.powf(strength));
-        let step_distance = distance * SOFT_FOCUS_DISTANCE.powf(strength);
+        let luma_bands = SOFT_FOCUS_LUMA_BANDS.map(|b| b.powf_lm(strength));
+        let step_distance = distance * SOFT_FOCUS_DISTANCE.powf_lm(strength);
         let pyramid = Self::xyb_with(
             xyb,
             steps,
@@ -543,3 +543,6 @@ fn full_size_channels(
         })
         .collect()
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -1301,7 +1301,7 @@ pub(crate) fn write_ac_group(
     // converted from dequantized XYB into stored-B-DC units. Folded into the
     // quantizer below so the slope costs no extra rounding error.
     let cfl_factor_b = crate::color_correlation::dc_cfl_factor(dc_step, ytob_dc, ctx.cfl_frame());
-    let x_qm_mul = 1.25f32.powf(x_qm_scale as f32 - 2.0);
+    let x_qm_mul = 1.25f32.powf_lm(x_qm_scale as f32 - 2.0);
 
     let nzeros_by0 = group_brect.y0 % K_GROUP_DIM_IN_BLOCKS;
     let mut chroma_distortion = 0.0f32;
@@ -3150,3 +3150,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

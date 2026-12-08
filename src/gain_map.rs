@@ -344,6 +344,7 @@ pub(crate) fn encode_gain_map(base: &EncodeConfig) -> Result<Option<EncodedGainM
         relative_to_max_display: false,
         linear_below: 0.0,
         num_threads: base.num_threads,
+        parallel: base.parallel.clone(),
         speed: base.speed,
         arbiter: base.arbiter,
         decoding_speed: base.decoding_speed,

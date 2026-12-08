@@ -145,7 +145,7 @@ pub(crate) fn account_matrix_headers(
     if used & !1 == 0 {
         return;
     }
-    let qm_mult_x = 1.25f32.powf(x_qm_scale as f32 - 2.0);
+    let qm_mult_x = 1.25f32.powf_lm(x_qm_scale as f32 - 2.0);
     let dc_ref = &*dc_datas;
     static FAMILIES: [usize; 9] = [1, 2, 3, 4, 5, 6, 7, 8, 12];
     let families = ctx
@@ -488,3 +488,6 @@ mod tests {
         assert!(retained > 0);
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

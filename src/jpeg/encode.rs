@@ -981,10 +981,11 @@ pub(crate) fn encode_jpeg_codestream(
     orientation: Orientation,
     speed: Speed,
     num_threads: usize,
+    parallel: Option<crate::SharedParallel>,
 ) -> Result<Vec<u8>, EncodeError> {
     let ss = check_supported(jpg).map_err(|e| EncodeError::Jpeg(e.to_string()))?;
     let dim = Dim::new(jpg.width, jpg.height, &ss);
-    let pool = ThreadPool::new(num_threads);
+    let pool = ThreadPool::new(num_threads).with_runner(parallel);
     let mut scratch = Box::<CoderScratch>::default();
     encode_jpeg_codestream_with_pool(jpg, icc, orientation, &ss, &dim, speed, &pool, &mut scratch)
 }

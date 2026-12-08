@@ -206,12 +206,12 @@ fn learned_match_prices_agree_with_independent_log_probabilities() {
     let mut second = vec![LzToken::lz77(1, 0, 1); 2];
     second.extend([LzToken::lz77(1, 1, 2); 3]);
     let prices = MatchPrices::learned(&[&first, &second], 3);
-    let length = (3.0 * 4.0f64.log2() + 2.0 * 2.5f64.log2() + 3.0 * (5.0f64 / 3.0).log2()) / 8.0;
+    let length = (3.0 * 4.0f64.log2_lm() + 2.0 * 2.5f64.log2_lm() + 3.0 * (5.0f64 / 3.0).log2_lm()) / 8.0;
     assert!((f64::from(prices.length) - length).abs() < 2.0e-6);
     for (symbol, reference) in [
-        (1, (8.0f64 / 5.0).log2()),
-        (2, (8.0f64 / 3.0).log2()),
-        (3, 9.0f64.log2()), // An unseen distance costs log2(matches + 1).
+        (1, (8.0f64 / 5.0).log2_lm()),
+        (2, (8.0f64 / 3.0).log2_lm()),
+        (3, 9.0f64.log2_lm()), // An unseen distance costs log2(matches + 1).
     ] {
         assert!((f64::from(prices.distance[symbol]) - reference).abs() < 2.0e-6);
     }
@@ -250,7 +250,7 @@ fn literal_estimate_counts_every_token_in_its_own_context() {
     }
     let (literal, _) = estimate_literal_and_run_bits_single(&tokens, 3, LZ77_MIN_SYMBOL);
     // Context 0: 2048 zeros. Context 1: 2048 zeros and 4096 fives.
-    let expected = 2048.0 * (6144.0f64 / 2048.0).log2() + 4096.0 * (6144.0f64 / 4096.0).log2();
+    let expected = 2048.0 * (6144.0f64 / 2048.0).log2_lm() + 4096.0 * (6144.0f64 / 4096.0).log2_lm();
     assert!((literal - expected).abs() < 1.0, "{literal} vs {expected}");
 }
 
@@ -435,3 +435,6 @@ fn optimal_parse_stops_a_match_early_for_a_longer_one() {
         "{optimal_bits} vs {greedy_bits}"
     );
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

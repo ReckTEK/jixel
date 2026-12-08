@@ -44,9 +44,10 @@ pub(crate) fn encode_frame_lossless_float(
     linear: &Image3Si,
     alpha: Option<&AlphaPlane>,
     num_threads: usize,
+    parallel: Option<crate::SharedParallel>,
     writer: &mut BitWriter,
 ) {
-    let pool = ThreadPool::new_lossless(num_threads);
+    let pool = ThreadPool::new_lossless(num_threads).with_runner(parallel);
     let mut scratch = Box::new(CoderScratch::lossless());
     encode_frame_lossless_float_with_pool(linear, alpha, &pool, &mut scratch, writer);
 }

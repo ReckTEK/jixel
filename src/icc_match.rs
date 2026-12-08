@@ -237,7 +237,7 @@ impl Curve {
 
     fn eval(&self, x: f64) -> f64 {
         match self {
-            Self::Gamma(g) => x.powf(*g),
+            Self::Gamma(g) => x.powf_lm(*g),
             Self::Table(t) => {
                 let pos = x * (t.len() - 1) as f64;
                 let i = (pos.floor() as usize).min(t.len() - 2);
@@ -245,9 +245,9 @@ impl Curve {
                 t[i] + (t[i + 1] - t[i]) * f
             }
             &Self::Parametric(kind, [g, a, b, c, d, e, f]) => {
-                let pow = |base: f64| base.max(0.0).powf(g);
+                let pow = |base: f64| base.max(0.0).powf_lm(g);
                 match kind {
-                    0 => x.powf(g),
+                    0 => x.powf_lm(g),
                     1 if x >= -b / a => pow(a * x + b),
                     1 => 0.0,
                     2 if x >= -b / a => pow(a * x + b) + c,
@@ -495,3 +495,6 @@ pub(crate) mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -168,7 +168,7 @@ fn default_dct8_override(use_coarse: bool, flat_b8: &[f32; 6]) -> BandOverride {
 /// geometrically across the five band transitions. F16-round-trip every
 /// parameter so the encoder matrix exactly matches the signaled decoder table.
 fn coarse_dct8_override() -> BandOverride {
-    let hf_step = QM_DCT8_Y_HF_SCALE.powf(1.0 / 5.0);
+    let hf_step = QM_DCT8_Y_HF_SCALE.powf_lm(1.0 / 5.0);
     let mut out = BandOverride {
         num_bands: 6,
         bands: [[0.0; 16]; 3],
@@ -229,7 +229,7 @@ fn tilted_override<const N: usize>(
     luma_hf: f32,
 ) -> BandOverride {
     let mut out = scaled_override(defaults, scale);
-    let step = luma_hf.powf(1.0 / (N as f32 - 1.0));
+    let step = luma_hf.powf_lm(1.0 / (N as f32 - 1.0));
     for i in 1..N {
         let r = band_mult(defaults[1][i]) * step;
         let v = if r > 1.0 { r - 1.0 } else { 1.0 - 1.0 / r };
@@ -1375,7 +1375,7 @@ fn interpolate_vec_bands(scaled_pos: f32, bands: &[f32]) -> f32 {
     let idx = idx_f as usize;
     let a = bands[idx];
     let b = bands[idx + 1];
-    (b / a).powf(frac) * a
+    (b / a).powf_lm(frac) * a
 }
 
 /// Reproduce libjxl's DCT4X8 quant table (`kQuantModeDCT4X8`): compute 4×8
@@ -2791,7 +2791,7 @@ impl DequantMatrices {
             };
             let transitions = (luma.len() - 1).max(1) as f32;
             for c in 0..3 {
-                let per_band = hf_tilt[c].powf(1.0 / transitions);
+                let per_band = hf_tilt[c].powf_lm(1.0 / transitions);
                 for (i, &v) in luma.iter().enumerate() {
                     out.bands[c][i] = if i == 0 {
                         wire_abs(v * scale[c])
@@ -3313,7 +3313,7 @@ mod tests {
 
     #[test]
     fn dequant_matrices_construct_on_a_small_stack() {
-        crate::thread_pool::ThreadPool::on_small_stack(|| {
+        crate::thread_pool::on_small_stack(|| {
             let _matrices = DequantMatrices::compute(
                 false,
                 false,
@@ -3525,3 +3525,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

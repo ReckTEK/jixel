@@ -161,7 +161,8 @@ fn encode_cmyk_impl<T: CmykSample + crate::encode_image::AsSignedInt>(
         .with_orientation(config.orientation)
         .with_speed(config.speed)
         .with_decoding_speed(config.decoding_speed)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads)
+        .with_parallel(config.parallel.clone());
 
     if config.lossless {
         let stored_input: Vec<u16> = input.iter().map(|&v| stored(v) as u16).collect();

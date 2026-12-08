@@ -37,7 +37,7 @@ fn srgb_to_linear_u8_ref(v: u8) -> f32 {
     (if v <= 0.04045 {
         v / 12.92
     } else {
-        ((v + 0.055) / 1.055).powf(2.4)
+        ((v + 0.055) / 1.055).powf_lm(2.4)
     }) as f32
 }
 
@@ -47,7 +47,7 @@ pub(crate) fn srgb_to_linear_f32(v: f32) -> f32 {
     if v <= 0.04045 {
         v / 12.92
     } else {
-        ((v + 0.055) / 1.055).powf(2.4)
+        ((v + 0.055) / 1.055).powf_lm(2.4)
     }
 }
 
@@ -66,8 +66,8 @@ fn pq_to_linear(v: f32) -> f32 {
     const C1: f32 = 3424.0 / 4096.0;
     const C2: f32 = 2413.0 / 128.0;
     const C3: f32 = 2392.0 / 128.0;
-    let p = v.powf(1.0 / M2);
-    let relative_to_10k = ((p - C1).max(0.0) / (C2 - C3 * p).max(f32::MIN_POSITIVE)).powf(1.0 / M1);
+    let p = v.powf_lm(1.0 / M2);
+    let relative_to_10k = ((p - C1).max(0.0) / (C2 - C3 * p).max(f32::MIN_POSITIVE)).powf_lm(1.0 / M1);
     // JPEG XL's opsin domain uses 255 nits as linear 1.0, whereas PQ
     // is normalized to 10,000 nits.
     relative_to_10k * (10_000.0 / 255.0)
@@ -99,7 +99,7 @@ pub(crate) struct HlgOotf {
 
 impl HlgOotf {
     pub(crate) fn new(intensity_target: f32) -> Self {
-        let gamma = 1.2 * 1.111f32.powf((intensity_target / 1000.0).log2());
+        let gamma = 1.2 * 1.111f32.powf_lm((intensity_target / 1000.0).log2_lm());
         let skip = (295.0..=305.0).contains(&intensity_target);
         Self {
             exponent: (!skip).then_some(gamma - 1.0),
@@ -120,7 +120,7 @@ impl HlgOotf {
     fn apply_gray(&self, y: f32) -> f32 {
         let y = y.max(0.0);
         match self.exponent {
-            Some(e) => y.powf(e + 1.0) * self.scale,
+            Some(e) => y.powf_lm(e + 1.0) * self.scale,
             None => y * self.scale,
         }
     }
@@ -137,7 +137,7 @@ impl HlgOotf {
         };
         for ((r, g), b) in r.iter_mut().zip(g.iter_mut()).zip(b.iter_mut()) {
             let y = (0.212_639 * *r + 0.715_169 * *g + 0.072_192 * *b).max(0.0);
-            let ratio = if y > 0.0 { y.powf(e).min(1e9) } else { 0.0 };
+            let ratio = if y > 0.0 { y.powf_lm(e).min(1e9) } else { 0.0 };
             let k = ratio * self.scale;
             *r *= k;
             *g *= k;
@@ -169,18 +169,18 @@ fn bt709_to_linear(v: f32) -> f32 {
     if v < 4.5 * BETA {
         v / 4.5
     } else {
-        ((v + ALPHA - 1.0) / ALPHA).powf(1.0 / 0.45)
+        ((v + ALPHA - 1.0) / ALPHA).powf_lm(1.0 / 0.45)
     }
 }
 
 #[inline]
 fn bt470m_to_linear(v: f32) -> f32 {
-    v.clamp(0.0, 1.0).powf(2.2)
+    v.clamp(0.0, 1.0).powf_lm(2.2)
 }
 
 #[inline]
 fn bt470bg_to_linear(v: f32) -> f32 {
-    v.clamp(0.0, 1.0).powf(2.8)
+    v.clamp(0.0, 1.0).powf_lm(2.8)
 }
 
 #[inline]
@@ -189,13 +189,13 @@ fn smpte240_to_linear(v: f32) -> f32 {
     if v < 0.0912 {
         v / 4.0
     } else {
-        ((v + 0.1115) / 1.1115).powf(1.0 / 0.45)
+        ((v + 0.1115) / 1.1115).powf_lm(1.0 / 0.45)
     }
 }
 
 #[inline]
 fn smpte428_to_linear(v: f32) -> f32 {
-    v.clamp(0.0, 1.0).powf(2.6)
+    v.clamp(0.0, 1.0).powf_lm(2.6)
 }
 
 fn select_transfer(transfer: TransferFunction) -> TransferFn {
@@ -724,8 +724,8 @@ mod tests {
         };
         let scene = 0.25f32 / 3.0;
         for it in [400.0f32, 1000.0, 4000.0] {
-            let gamma = 1.2 * 1.111f32.powf((it / 1000.0).log2());
-            let expected = scene.powf(gamma) * it / 255.0;
+            let gamma = 1.2 * 1.111f32.powf_lm((it / 1000.0).log2_lm());
+            let expected = scene.powf_lm(gamma) * it / 255.0;
             assert!(
                 (decode(it) - expected).abs() < 1e-5 * expected.max(1.0),
                 "{it}"
@@ -733,3 +733,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

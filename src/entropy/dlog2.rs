@@ -27,25 +27,7 @@
  * // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#[cfg(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    target_arch = "aarch64"
-))]
-#[inline(always)]
-pub(crate) fn f_fmla(a: f64, b: f64, c: f64) -> f64 {
-    f64::mul_add(a, b, c)
-}
-
-#[cfg(not(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    target_arch = "aarch64"
-)))]
+// Never fused: a fused multiply-add on one target would give other bytes than on the rest.
 #[inline(always)]
 pub(crate) fn f_fmla(a: f64, b: f64, c: f64) -> f64 {
     a * b + c

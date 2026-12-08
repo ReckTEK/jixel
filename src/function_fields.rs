@@ -146,9 +146,9 @@ pub(crate) fn fit(plane: &AlphaPlane, width: usize, height: usize) -> Vec<Fitted
     let samples = Samples::new(data, width, height);
     let mut geometries = Vec::with_capacity(24);
     for slope in [0.0f64, 0.25, 0.5, 0.75, 1.0, 2.0, 4.0] {
-        geometries.push(Geometry::Linear(slope.atan()));
+        geometries.push(Geometry::Linear(slope.atan_lm()));
         if slope != 0.0 {
-            geometries.push(Geometry::Linear(-slope.atan()));
+            geometries.push(Geometry::Linear(-slope.atan_lm()));
         }
     }
     geometries.push(Geometry::Linear(std::f64::consts::FRAC_PI_2));
@@ -592,9 +592,9 @@ pub(crate) fn fit_residual(
     let samples = Samples::with_dim(data, width, height, RESIDUAL_SAMPLE_DIM);
     let mut geometries = Vec::with_capacity(24);
     for slope in [0.0f64, 0.25, 0.5, 1.0, 2.0, 4.0] {
-        geometries.push(Geometry::Linear(slope.atan()));
+        geometries.push(Geometry::Linear(slope.atan_lm()));
         if slope != 0.0 {
-            geometries.push(Geometry::Linear(-slope.atan()));
+            geometries.push(Geometry::Linear(-slope.atan_lm()));
         }
     }
     geometries.push(Geometry::Linear(std::f64::consts::FRAC_PI_2));
@@ -934,7 +934,7 @@ fn quantized_axes(
 ) -> Option<(Vec<i32>, Vec<i32>)> {
     let (x_axis, y_axis) = match geometry {
         Geometry::Linear(angle) if angle.is_finite() => {
-            (Axis::Linear(angle.cos()), Axis::Linear(angle.sin()))
+            (Axis::Linear(angle.cos_lm()), Axis::Linear(angle.sin_lm()))
         }
         Geometry::Quadratic { cx, cy, ratio }
             if (0.0625..=16.0).contains(&ratio)
@@ -1151,7 +1151,7 @@ fn refine(
                             cy: cy + if axis == 1 { sign * step } else { 0.0 },
                             ratio: ratio
                                 * if axis == 2 {
-                                    (sign * step * 4.0).exp()
+                                    (sign * step * 4.0).exp_lm()
                                 } else {
                                     1.0
                                 },
@@ -1189,8 +1189,8 @@ fn gradient_angle(data: &[u8], width: usize, height: usize, samples: &Samples) -
     (xx + yy > 0.0).then(|| {
         // Estimate orientation in sample coordinates, where quantization noise
         // has equal scale on both axes, then convert to normalized coordinates.
-        let angle = 0.5 * (2.0 * xy).atan2(xx - yy);
-        (angle.sin() * (height - 1) as f64).atan2(angle.cos() * (width - 1) as f64)
+        let angle = 0.5 * (2.0 * xy).atan2_lm(xx - yy);
+        (angle.sin_lm() * (height - 1) as f64).atan2_lm(angle.cos_lm() * (width - 1) as f64)
     })
 }
 
@@ -1243,7 +1243,7 @@ fn log_geometry(samples: &Samples, width: usize, height: usize, invert: bool) ->
                 y as f64 / (height - 1) as f64,
             );
             let basis = [1.0, x, y, x * x, y * y];
-            let target = f64::from(value).ln();
+            let target = f64::from(value).ln_lm();
             let weight = f64::from(value);
             for i in 0..5 {
                 for j in 0..5 {
@@ -1301,11 +1301,11 @@ mod tests {
                             + if shape == 1 { 0.55 } else { 1.0 } * ((y - 0.47) / 0.53).powi(2)
                     };
                     let value = if shape == 0 {
-                        255.0 * (0.5 - 0.5 * (s * std::f64::consts::TAU).cos())
+                        255.0 * (0.5 - 0.5 * (s * std::f64::consts::TAU).cos_lm())
                     } else if shape == 1 {
-                        255.0 * (-3.367 * s).exp()
+                        255.0 * (-3.367 * s).exp_lm()
                     } else {
-                        255.0 * (-(((s / 2.0835 * 2.1).sqrt() - 0.55) / 0.13).powi(2)).exp()
+                        255.0 * (-(((s / 2.0835 * 2.1).sqrt() - 0.55) / 0.13).powi(2)).exp_lm()
                     };
                     value.round_ties_even().clamp(0.0, 255.0) as u8
                 })
@@ -1364,7 +1364,7 @@ mod tests {
                     } else if r < 0.2 {
                         0
                     } else {
-                        (255.0 * (-((r - 0.2) / 0.11).powi(2)).exp()).round_ties_even() as u8
+                        (255.0 * (-((r - 0.2) / 0.11).powi(2)).exp_lm()).round_ties_even() as u8
                     }
                 })
             })
@@ -1480,3 +1480,6 @@ mod tests {
         assert!(v[0] > v[32]);
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

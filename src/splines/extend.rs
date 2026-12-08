@@ -340,9 +340,9 @@ mod tests {
                 } else {
                     0.0
                 };
-                let line = polarity * amplitude * (-0.5 * (y as f32 - 64.0).powi(2)).exp();
+                let line = polarity * amplitude * (-0.5 * (y as f32 - 64.0).powi(2)).exp_lm();
                 let other = if parallel && x >= 112 {
-                    polarity * 0.08 * (-0.5 * (y as f32 - 69.0).powi(2)).exp()
+                    polarity * 0.08 * (-0.5 * (y as f32 - 69.0).powi(2)).exp_lm()
                 } else {
                     0.0
                 };
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn matched_profile_removes_constant_and_linear_background() {
-        let g: [f32; 7] = std::array::from_fn(|i| (-0.5 * (i as f32 - 3.0).powi(2)).exp());
+        let g: [f32; 7] = std::array::from_fn(|i| (-0.5 * (i as f32 - 3.0).powi(2)).exp_lm());
         for slope in [-0.2, 0.0, 0.2] {
             for a in [-0.1, 0.1] {
                 let p = std::array::from_fn(|i| 0.4 + slope * (i as f32 - 3.0) + a * g[i]);
@@ -382,3 +382,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

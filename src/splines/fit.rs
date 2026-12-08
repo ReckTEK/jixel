@@ -2163,7 +2163,7 @@ mod tests {
                                 let x = i as f32 * step;
                                 Point::new(
                                     origin + x,
-                                    origin + 0.2 * x + amplitude * (x * 0.1).sin(),
+                                    origin + 0.2 * x + amplitude * (x * 0.1).sin_lm(),
                                 )
                             })
                             .collect();
@@ -2365,7 +2365,7 @@ mod tests {
             let chain: Vec<_> = (0..=192)
                 .map(|i| {
                     let x = i as f32 * 0.75;
-                    Point::new(x + 0.25, 40.0 + amplitude * (x / 9.0).sin())
+                    Point::new(x + 0.25, 40.0 + amplitude * (x / 9.0).sin_lm())
                 })
                 .collect();
             for max_points in [2, 6, MAX_CURVE_POINTS] {
@@ -2386,9 +2386,9 @@ mod tests {
             (0..w * h)
                 .map(|i| {
                     let (x, y) = ((i % w) as f32, (i / w) as f32);
-                    let a = [0.002, 0.08, 0.07][c] * (1.0 + 0.2 * (x * 0.03).sin());
-                    a * (-0.5 * ((y - 64.0) / 1.2).powi(2)).exp()
-                        + 0.0001 * (x * 0.1 + y * 0.2).cos()
+                    let a = [0.002, 0.08, 0.07][c] * (1.0 + 0.2 * (x * 0.03).sin_lm());
+                    a * (-0.5 * ((y - 64.0) / 1.2).powi(2)).exp_lm()
+                        + 0.0001 * (x * 0.1 + y * 0.2).cos_lm()
                 })
                 .collect()
         });
@@ -2517,8 +2517,8 @@ mod tests {
                 if i == j { x + 1.0 } else { x }
             })
         });
-        let rhs: [f64; MAX_COEFFS] = std::array::from_fn(|i| (i as f64 * 0.31).sin());
-        let sol: [f64; MAX_COEFFS] = std::array::from_fn(|i| (i as f64 * 0.71).cos());
+        let rhs: [f64; MAX_COEFFS] = std::array::from_fn(|i| (i as f64 * 0.31).sin_lm());
+        let sol: [f64; MAX_COEFFS] = std::array::from_fn(|i| (i as f64 * 0.71).cos_lm());
         for k in 0..=MAX_COEFFS {
             let (lin, quad) = score(&ata, &rhs[..k], &sol[..k]);
             let (want_lin, want_quad) = fit_score_scalar(&ata, &rhs[..k], &sol[..k]);
@@ -2564,3 +2564,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -317,7 +317,7 @@ pub(crate) fn detail_error(
     if columns * rows == 0 {
         return 0.0;
     }
-    (total / (columns * rows) as f64).powf(0.25) as f32
+    (total / (columns * rows) as f64).powf_lm(0.25) as f32
 }
 
 /// The luma spread, in 8-bit levels, a flat block counts as having in
@@ -543,3 +543,6 @@ pub(crate) fn search<E>(
     };
     Ok((coded.len() <= lossy).then_some(coded))
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

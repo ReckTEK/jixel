@@ -84,6 +84,11 @@ pub(crate) fn constant_cell_factor(image: &Image3Si, alpha: Option<&AlphaPlane>)
     if xsize < 2 && ysize < 2 {
         return 1;
     }
+    // Grey pictures carry one plane. Writing them as a smaller picture with a scaling kernel has never been handled (the
+    // downsampling read the two missing planes and panicked), so they are written at full size.
+    if image.plane_row(1, 0).is_empty() {
+        return 1;
+    }
     for factor in [8u32, 4, 2] {
         let n = factor as usize;
         let planes_constant = (0..3).all(|c| cells_constant(|y| image.plane_row(c, y), ysize, n));

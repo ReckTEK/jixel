@@ -46,31 +46,40 @@ mod edge_select;
 mod extend;
 mod filter;
 mod fit;
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", feature = "neon"))]
 #[path = "neon/spline_fit.rs"]
 mod fit_neon;
 mod geometry;
 mod lines;
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", feature = "neon"))]
 #[path = "neon/splines.rs"]
 mod neon;
 mod render;
 mod select;
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", feature = "neon"))]
 #[path = "neon/spline_curve.rs"]
 mod spline_curve_neon;
 mod transform;
 mod trig;
 
-#[cfg(any(target_arch = "aarch64", all(target_arch = "x86_64", feature = "avx")))]
+#[cfg(any(
+    all(target_arch = "aarch64", feature = "neon"),
+    all(target_arch = "x86_64", feature = "avx")
+))]
 pub(crate) use detect::{ALONG_PENALTY, MAX_SUBPIXEL_OFFSET, RidgeRow, ridge_row_scalar};
-#[cfg(any(target_arch = "aarch64", all(target_arch = "x86_64", feature = "avx")))]
+#[cfg(any(
+    all(target_arch = "aarch64", feature = "neon"),
+    all(target_arch = "x86_64", feature = "avx")
+))]
 pub(crate) use filter::{FilterBounds, vertical_row_scalar_tail};
 pub(crate) use fit::FitScratch;
-#[cfg(any(target_arch = "aarch64", all(target_arch = "x86_64", feature = "avx")))]
+#[cfg(any(
+    all(target_arch = "aarch64", feature = "neon"),
+    all(target_arch = "x86_64", feature = "avx")
+))]
 pub(crate) use geometry::Segments;
 #[cfg(any(
-    target_arch = "aarch64",
+    all(target_arch = "aarch64", feature = "neon"),
     all(target_arch = "x86_64", feature = "avx"),
     all(any(target_arch = "x86", target_arch = "x86_64"), feature = "sse"),
     all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
@@ -112,7 +121,7 @@ pub(crate) struct SplinesContext {
     fit_accumulate: FitAccumulateFn,
     fit_sub_dot: fn(f64, &[f64], &[f64]) -> f64,
     fit_score: FitScoreFn,
-    #[cfg(any(not(target_arch = "aarch64"), test))]
+    #[cfg(any(not(all(target_arch = "aarch64", feature = "neon")), test))]
     cos: fn(f32) -> f32,
     sin_cos: fn(f32) -> (f32, f32),
     atan2: fn(f32, f32) -> f32,
@@ -141,13 +150,13 @@ impl SplinesContext {
             fit_accumulate: fit::accumulate_fit_scalar,
             fit_sub_dot: fit::sub_dot_scalar,
             fit_score: fit::fit_score_scalar,
-            #[cfg(any(not(target_arch = "aarch64"), test))]
+            #[cfg(any(not(all(target_arch = "aarch64", feature = "neon")), test))]
             cos: trig::cos_scalar,
             sin_cos: trig::sin_cos_scalar,
             atan2: trig::atan2_scalar,
         };
 
-        #[cfg(target_arch = "aarch64")]
+        #[cfg(all(target_arch = "aarch64", feature = "neon"))]
         let kernels = Self {
             // SAFETY: NEON is part of the supported AArch64 target baseline.
             ridge_row: |s, derivatives, out| unsafe {
@@ -429,7 +438,7 @@ fn catmull_rom_spans(control: &[Point<f32>], spans: std::ops::Range<usize>) -> V
             spans,
         );
     }
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", feature = "neon"))]
     let sample_span = |q: &[Point<f32>; 4], d, t, out: &mut Vec<Point<f32>>| {
         // SAFETY: NEON is part of the supported AArch64 target baseline.
         unsafe { spline_curve_neon::sample_span_neon(q, d, t, out) }
@@ -437,7 +446,7 @@ fn catmull_rom_spans(control: &[Point<f32>], spans: std::ops::Range<usize>) -> V
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm"))]
     let sample_span = crate::wasm::sample_span_wasm;
     #[cfg(not(any(
-        target_arch = "aarch64",
+        all(target_arch = "aarch64", feature = "neon"),
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     let sample_span = sample_span_scalar;
@@ -481,7 +490,7 @@ fn catmull_rom_spans_with(
 #[cfg(any(
     test,
     not(any(
-        target_arch = "aarch64",
+        all(target_arch = "aarch64", feature = "neon"),
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     ))
 ))]
@@ -945,7 +954,7 @@ mod tests {
         let ctx = EncodingContext::default();
         let kernels = SplinesContext::get();
         #[cfg(not(all(target_arch = "x86_64", feature = "avx")))]
-        let fused = cfg!(target_arch = "aarch64");
+        let fused = cfg!(all(target_arch = "aarch64", feature = "neon"));
         #[cfg(all(target_arch = "x86_64", feature = "avx"))]
         let fused = std::arch::is_x86_feature_detected!("avx2")
             && std::arch::is_x86_feature_detected!("fma");

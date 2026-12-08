@@ -1674,7 +1674,7 @@ fn reconstruction_lambda(distance: f32) -> f32 {
         const KNEE_RAMP: f32 = (RERANK_LAMBDA_KNEE - RERANK_LAMBDA_D0) * RECIP_RERANKING;
         let t = (distance - RERANK_LAMBDA_D0) / (RERANK_LAMBDA_KNEE - RERANK_LAMBDA_D0);
         multiplier = fmla(
-            t.powf(RERANK_LAMBDA_KNEE_POWER),
+            t.powf_lm(RERANK_LAMBDA_KNEE_POWER),
             KNEE_RAMP * (RERANK_LAMBDA_HI - RERANK_LAMBDA_LO),
             RERANK_LAMBDA_LO,
         );
@@ -1864,3 +1864,6 @@ fn risk_gated(k: f32, accept: f32, q_min: f32, q_max: f32, area_scale: f32) -> f
     let spread = q_max / q_min - 1.0;
     accept * fast_exp2(-k * area_scale * spread)
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

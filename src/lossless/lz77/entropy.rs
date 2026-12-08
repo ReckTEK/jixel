@@ -890,14 +890,14 @@ fn reassign_contexts<T: LzTokenSource>(
                 if c == 0 {
                     0.0
                 } else {
-                    c as f64 * (c as f64).log2()
+                    c as f64 * (c as f64).log2_lm()
                 }
             })
             .collect()
     });
     let phi = |c: u64| match table.get(c as usize) {
         Some(&value) => value,
-        None => c as f64 * (c as f64).log2(),
+        None => c as f64 * (c as f64).log2_lm(),
     };
     // A symbol entering or leaving a histogram moves its header.
     const SYMBOL_HEADER_BITS: f64 = 6.0;
@@ -1919,3 +1919,6 @@ mod tests {
         assert!(LZ77_RAISED_MIN_SYMBOL + longest < crate::entropy::ALPHABET_SIZE as u32);
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

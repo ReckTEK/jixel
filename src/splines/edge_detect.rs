@@ -493,7 +493,7 @@ mod tests {
     fn curved_step_remains_coherent_and_budget_is_deterministic() {
         let source = image_with(|x, y| {
             let radius = ((x - 80.0).powi(2) + (y - 72.0).powi(2)).sqrt();
-            0.5 + 0.3 * ((radius - 45.0) * 1.5).tanh()
+            0.5 + 0.3 * ((radius - 45.0) * 1.5).tanh_lm()
         });
         let first = contours(&source, 2);
         let second = contours(&source, 2);
@@ -531,3 +531,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

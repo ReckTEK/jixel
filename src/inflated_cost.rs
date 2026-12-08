@@ -40,13 +40,13 @@ use crate::image::{Image3F, Plane};
 use crate::util::FastRound;
 use std::sync::OnceLock;
 
-const R_NZ_BASE: f32 = 1.6;
+pub(crate) const R_NZ_BASE: f32 = 1.6;
 /// Cost of each zero token the coder emits while walking the scan order up to
 /// the last nonzero (review-3 §1: the estimator previously priced only the
 /// nonzeros, under-pricing large transforms with sparse late coefficients).
 pub(crate) const R_ZERO: f32 = 0.5;
-const R_MAG: f32 = 1.0;
-const R_HEADER: f32 = 0.4;
+pub(crate) const R_MAG: f32 = 1.0;
+pub(crate) const R_HEADER: f32 = 0.4;
 // Per-channel distortion weights (X, Y, B).
 pub(crate) static CHANNEL_WEIGHT: [f32; 3] = [0.30, 1.0, 0.28];
 
@@ -59,7 +59,7 @@ pub(crate) fn rate_log2_lut() -> &'static RateLog2Lut {
     LUT.get_or_init(|| {
         let mut values = [0.0f32; RATE_LOG2_LUT_N];
         for (i, value) in values.iter_mut().enumerate() {
-            *value = (1.0 + i as f32).log2();
+            *value = (1.0 + i as f32).log2_lm();
         }
         values
     })
@@ -71,7 +71,7 @@ pub(crate) fn rate_log2_with_lut(lut: &RateLog2Lut, qabs: f32) -> f32 {
     if k < RATE_LOG2_LUT_N {
         lut[k]
     } else {
-        (1.0 + qabs).log2()
+        (1.0 + qabs).log2_lm()
     }
 }
 
@@ -112,7 +112,7 @@ fn select_sse_and_rate_fn() -> SseAndRateFn {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     {
-        sse_and_rate_scalar::<true>
+        crate::vector::sse_and_rate_fixed::<true>
     }
 }
 
@@ -162,7 +162,7 @@ fn select_sse_and_quantize_fn() -> SseAndQuantizeFn {
         all(target_arch = "wasm32", target_feature = "simd128", feature = "wasm")
     )))]
     {
-        sse_and_rate_scalar_impl::<true, true>
+        crate::vector::sse_and_quantize::<true>
     }
 }
 
@@ -355,7 +355,7 @@ pub(crate) fn assert_sse_and_rate_matches_reference(kernel: SseAndRateFn, biased
                     expected_sse += d * d;
                     if q != 0.0 {
                         expected_nzeros += 1;
-                        expected_mag += (1.0 + q.abs()).log2();
+                        expected_mag += (1.0 + q.abs()).log2_lm();
                         expected_max_scan = expected_max_scan.max(scan_pos[i]);
                     }
                 }
@@ -1049,7 +1049,7 @@ pub(crate) fn recon_quantize_error_fn() -> ReconQuantizeFn {
             return crate::wasm::recon_quantize_error_wasm;
         }
         #[allow(unreachable_code)]
-        recon_quantize_scalar::<true, false>
+        crate::vector::recon_quantize::<true, false>
     })
 }
 
@@ -1059,7 +1059,7 @@ fn default_kernels<'a>(
 ) -> ReconKernels<'a> {
     ReconKernels {
         quantize: if input.quantization.compute_rate {
-            recon_quantize_scalar::<true, true>
+            crate::vector::recon_quantize::<true, true>
         } else {
             recon_quantize_error_fn()
         },
@@ -1096,7 +1096,7 @@ fn recon_dist_and_rate_default(
         input,
         &ReconKernels {
             quantize: if input.quantization.compute_rate {
-                recon_quantize_scalar::<true, true>
+                crate::vector::recon_quantize::<true, true>
             } else {
                 recon_quantize_error_fn()
             },
@@ -2434,6 +2434,7 @@ mod tests {
 
     #[test]
     fn rate_free_quantize_error_kernels_match_scalar_bits() {
+        #[allow(unused_mut)]
         let mut kernels: Vec<(&str, super::ReconQuantizeFn)> =
             vec![("selected", super::recon_quantize_error_fn())];
         #[cfg(all(target_arch = "aarch64", feature = "neon"))]
@@ -2629,3 +2630,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

@@ -61,7 +61,7 @@ pub(crate) struct Chain {
 pub(crate) fn gaussian_kernels(sigma: f32) -> [Vec<f32>; 3] {
     let radius = (4.0 * sigma + 0.5) as isize;
     let mut k0: Vec<f32> = (-radius..=radius)
-        .map(|j| (-0.5 * (j as f32 / sigma).powi(2)).exp())
+        .map(|j| (-0.5 * (j as f32 / sigma).powi(2)).exp_lm())
         .collect();
     let sum: f32 = k0.iter().sum();
     k0.iter_mut().for_each(|v| *v /= sum);
@@ -1023,3 +1023,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

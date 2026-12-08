@@ -1601,7 +1601,7 @@ fn learn_rate_prices(
     ytob_map: &ImageSB,
     num_threads: usize,
 ) -> std::sync::Arc<RatePrices> {
-    let qm_mult_x = 1.25f32.powf(x_qm_scale as f32 - 2.0);
+    let qm_mult_x = 1.25f32.powf_lm(x_qm_scale as f32 - 2.0);
     let blocks_x = quant_field.xsize().min((opsin.xsize() - dc_group_px) / 8);
     let blocks_y = quant_field.ysize().min((opsin.ysize() - dc_group_py) / 8);
     let (regions_x, regions_y) = (blocks_x / PILOT_REGION, blocks_y / PILOT_REGION);
@@ -1945,7 +1945,7 @@ fn select_transforms(
         return 0.0;
     }
     let scope = SearchScope::for_speed(speed);
-    let qm_mult_x = 1.25f32.powf(x_qm_scale as f32 - 2.0);
+    let qm_mult_x = 1.25f32.powf_lm(x_qm_scale as f32 - 2.0);
     let mut scratch = RatePricesScope::new(scratch, prices.clone());
     let scratch: &mut CoderScratch = &mut scratch;
     // Per-candidate-block metadata rate for the strategy chooser (bits),
@@ -3624,6 +3624,8 @@ fn rerank_large_transforms(
 
 #[cfg(test)]
 mod tests {
+    use crate::lm::Lm as _;
+
     #[test]
     fn qf_trellis_resolves_small_local_gains_on_long_chains() {
         let n = 65_536;
@@ -4396,7 +4398,7 @@ mod tests {
                     for y in 0..bh * 8 {
                         for (x, v) in opsin.plane_mut(c).row_mut(y).iter_mut().enumerate() {
                             let t = if pattern == 1 { y } else { x } as f32;
-                            *v = 0.2 * *v + 0.02 * (t * 0.35).sin();
+                            *v = 0.2 * *v + 0.02 * (t * 0.35).sin_lm();
                         }
                     }
                 }
@@ -4671,3 +4673,6 @@ mod tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

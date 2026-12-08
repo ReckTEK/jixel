@@ -359,7 +359,7 @@ pub(crate) fn fast_exp(x: f32) -> f32 {
 #[test]
 fn fast_exp_approximates_exp_over_its_domain() {
     let check = |x: f32| {
-        let expected = (x as f64).exp() as f32;
+        let expected = (x as f64).exp_lm() as f32;
         let actual = fast_exp(x);
         assert!(actual.to_bits().abs_diff(expected.to_bits()) <= 2, "x={x}");
     };
@@ -628,3 +628,6 @@ mod small_sort_tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

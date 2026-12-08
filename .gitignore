@@ -7,7 +7,6 @@ assets
 /parameters_fit/
 meanstats_out
 docs
-Cargo.lock
 .DS_Store
 scratchpad
 

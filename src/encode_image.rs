@@ -41,11 +41,10 @@ use crate::jpeg::BrotliCompression;
 use crate::lossless::rct_simd::{forward_ycocg_in_place, rgb8_to_ycocg};
 use crate::lossless::{encode_frame_lossless, encode_frame_lossless_float};
 use crate::orientation::Orientation;
+use crate::thread_pool::SharedParallel;
 use crate::xyb::XybMatrix;
 use crate::{ColorEncoding, EncodeError, Grain};
-use std::num::NonZero;
 use std::sync::Arc;
-use std::thread::available_parallelism;
 
 pub(crate) fn checked_buffer_size<T>(
     width: usize,
@@ -476,7 +475,11 @@ pub struct EncodeConfig {
     pub relative_to_max_display: bool,
     /// ToneMapping `linear_below` (nits, or 0..1 if relative). Default 0.
     pub linear_below: f32,
+    /// Most lanes the work is split into (default 1). No thread is started: lanes run on the threads lent through
+    /// [`Self::parallel`], or in order on the calling thread without it. The bytes are the same for every value.
     pub num_threads: usize,
+    /// Threads lent by the host; see [`crate::Parallel`]. Default none.
+    pub parallel: Option<SharedParallel>,
     pub speed: Speed,
     /// Metric the lossy encoder tunes for (see [`Arbiter`]). Default
     /// [`Arbiter::Ssimulacra2`].
@@ -668,6 +671,7 @@ pub(crate) struct EncodeConfigImpl {
     pub(crate) linear_below: f32,
     /// Worker-thread count for VarDCT encoding (see `EncodeConfig::num_threads`).
     pub(crate) num_threads: usize,
+    pub(crate) parallel: Option<SharedParallel>,
     pub(crate) speed: Speed,
     /// Decode-speed/density tradeoff for lossless (see `EncodeConfig::decoding_speed`).
     pub(crate) decoding_speed: DecodingSpeed,
@@ -712,9 +716,8 @@ impl Default for EncodeConfig {
             min_nits: 0.0,
             relative_to_max_display: false,
             linear_below: 0.0,
-            num_threads: available_parallelism()
-                .unwrap_or(NonZero::new(1).unwrap())
-                .get(),
+            num_threads: 1,
+            parallel: None,
             speed: Speed::Fast,
             arbiter: Arbiter::Ssimulacra2,
             decoding_speed: DecodingSpeed::Slow,
@@ -773,9 +776,8 @@ impl Default for EncodeConfigImpl {
             min_nits: 0.0,
             relative_to_max_display: false,
             linear_below: 0.0,
-            num_threads: available_parallelism()
-                .unwrap_or(NonZero::new(1).unwrap())
-                .get(),
+            num_threads: 1,
+            parallel: None,
             speed: Speed::Fast,
             decoding_speed: DecodingSpeed::Slow,
             near_lossless: 0,
@@ -803,6 +805,12 @@ impl EncodeConfigImpl {
     /// Set the worker-thread count (see `EncodeConfig::num_threads`).
     pub(crate) fn with_num_threads(mut self, n: usize) -> Self {
         self.num_threads = n;
+        self
+    }
+
+    /// Lend threads to the encode (see `EncodeConfig::parallel`).
+    pub(crate) fn with_parallel(mut self, parallel: Option<SharedParallel>) -> Self {
+        self.parallel = parallel;
         self
     }
 
@@ -1255,6 +1263,12 @@ impl EncodeConfig {
         self
     }
 
+    /// Lend threads to the encode: the lanes of [`Self::num_threads`] run on them (see [`crate::Parallel`]).
+    pub fn with_parallel(mut self, parallel: Option<SharedParallel>) -> Self {
+        self.parallel = parallel;
+        self
+    }
+
     /// Select the lossless decode-speed/density tradeoff (see [`DecodingSpeed`]).
     pub fn with_decoding_speed(mut self, decoding_speed: DecodingSpeed) -> Self {
         self.decoding_speed = decoding_speed;
@@ -1321,19 +1335,22 @@ impl EncodeConfig {
 }
 
 pub fn distance_from_quality(quality: f32) -> f32 {
-    assert!(!quality.is_nan(), "quality must not be NaN");
+    // A NaN quality gives a NaN distance, which every encoder entry point refuses with `EncodeError::InvalidDistance`.
+    if quality.is_nan() {
+        return f32::NAN;
+    }
     let q = quality.clamp(0.0, 100.0);
     let d = if q >= 99.0 {
         // Reserve the final quality point for the practical VarDCT ceiling:
         // q99 = 0.10, q100 = 0.05.
-        0.05 * 2.0f32.powf(100.0 - q)
+        0.05 * 2.0f32.powf_lm(100.0 - q)
     } else if q >= 90.0 {
         // Logarithmic upper range: q90 = 1.0, q99 = 0.1.
-        10.0f32.powf((99.0 - q) / 9.0 - 1.0)
+        10.0f32.powf_lm((99.0 - q) / 9.0 - 1.0)
     } else if q >= 30.0 {
         0.1 + (100.0 - q) * 0.09
     } else {
-        6.24 + 2.5f32.powf((30.0 - q) / 5.0) / 6.25
+        6.24 + 2.5f32.powf_lm((30.0 - q) / 5.0) / 6.25
     };
     d.min(25.0)
 }
@@ -1409,6 +1426,7 @@ pub(crate) fn lossy_context(
         config.num_threads.min(pixels.div_ceil(64 * 1024).max(1))
     };
     let mut ctx = EncodingContext::new(config.speed, config.arbiter, xyb, distance, num_threads);
+    ctx.thread_pool.set_runner(config.parallel.clone());
     ctx.lossy_modular = config.lossy_modular;
     ctx.modular_vertical_first = config.modular_vertical_first;
     ctx.progressive_dc = config.progressive_dc;
@@ -1848,7 +1866,8 @@ fn encode_image_rgb(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone()),
         );
     }
     encode_rgb_lossy_arms(input, width, height, config)
@@ -2047,7 +2066,8 @@ fn palette_page_arm(
     );
     let ground = palette_base::photographs(pixels, width, &boxes);
     let rectangles = palette_base::rectangles(width, height, &boxes);
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
     let mut scratch = Box::<CoderScratch>::default();
     // The lossy coder's context for the photographs and their ground.
     let context = |config: &EncodeConfig, scratch: &mut CoderScratch| {
@@ -2542,7 +2562,8 @@ fn plan_ink(
     {
         return None;
     }
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
     crate::ink_layer::InkCandidates::new_fast(input, None, width, height, &pool)
         .and_then(|candidates| candidates.select(config.distance, &pool))
 }
@@ -2706,7 +2727,7 @@ fn fit_vector_to_budget(
     let room = ((budget - base as f64) / band.max(1) as f64
         * crate::vector_layers::band_bytes_ratio(steps))
     .max(0.0);
-    let modeled = (5.0 * room - 1.0).exp2().floor().clamp(1.0, steps as f64) as u32;
+    let modeled = (5.0 * room - 1.0).exp2_lm().floor().clamp(1.0, steps as f64) as u32;
     let floor = crate::vector_layers::coverage_steps(2.0 * config.distance);
     if (floor..steps).contains(&modeled)
         && let Some(split) = plan.split_for_retry(modeled, search.prefer_flattened)
@@ -2829,7 +2850,8 @@ fn encode_rgb_frame(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
     encode_samples_lossy(
         Samples::U8 {
             data: input,
@@ -3295,7 +3317,8 @@ fn encode_ink_frame(
     } else {
         Speed::Medium
     };
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
     let mut frame = BitWriter::new();
     crate::lossless::encode_frame_lossless_xyb_ink(
         &image,
@@ -3360,7 +3383,8 @@ fn encode_crop_stack(
     } else {
         Speed::Medium
     };
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
     let mut scratch = Box::<CoderScratch>::default();
     // One crop frame on the lattice of `ctx`'s opsin matrix.
     let crop_frame = |ctx: &EncodingContext,
@@ -3705,7 +3729,8 @@ fn encode_vector_layers(
     } else {
         DecodingSpeed::Fast
     };
-    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+    let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
     let header = band.as_ref().map(|_| w.clone());
     let start = w.bits_written();
     // Art with transparency codes smaller as one frame nearly always (61 of
@@ -3869,7 +3894,8 @@ pub fn encode_image_with_alpha(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone()),
         );
     }
     let coded = encode_lossy_u8_alpha::<4>(input, width, height, config)?;
@@ -4022,7 +4048,8 @@ fn encode_lossy_u8_alpha_arms<const CHANNELS: usize>(
                 Some(alpha.insert(make_alpha()).as_slice()),
             )
         };
-        let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+        let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
         let plan = crate::ink_layer::InkCandidates::new_fast(&rgb, mask, width, height, &pool)
             .and_then(|candidates| candidates.select(config.distance, &pool));
         drop(pool);
@@ -4077,7 +4104,8 @@ fn encode_lossy_u8_alpha_frame<const CHANNELS: usize>(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
     encode_samples_lossy(
         Samples::U8 {
             data: input,
@@ -4324,7 +4352,8 @@ fn encode_gray_impl<const CHANNELS: usize>(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone()),
         );
     }
     let distance = config.distance.max(MIN_DISTANCE);
@@ -4345,7 +4374,8 @@ fn encode_gray_impl<const CHANNELS: usize>(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
     if let Some(mut a) = alpha() {
         if config.alpha_distance.is_none_or(|d| d > 0.0) {
             crate::alpha_fringe::clear(&mut a, width, height, 255);
@@ -4543,7 +4573,8 @@ fn encode_gray_high_depth_impl<const CHANNELS: usize>(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone()),
         );
     }
 
@@ -4582,7 +4613,8 @@ fn encode_gray_high_depth_impl<const CHANNELS: usize>(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
     if let Some(ap) = alpha_plane {
         cfg = cfg.with_alpha(ap);
     }
@@ -4641,7 +4673,8 @@ fn encode_high_depth_rgba(
                 .with_decoding_speed(config.decoding_speed)
                 .with_near_lossless(config.near_lossless)
                 .with_upsampling(config.upsampling)
-                .with_num_threads(config.num_threads),
+                .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone()),
         );
     }
     let distance = config.distance.max(MIN_DISTANCE);
@@ -4695,7 +4728,8 @@ fn encode_high_depth_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::U16 {
                 data: input,
@@ -4724,7 +4758,8 @@ fn encode_high_depth_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
         if config.templates_active {
             // The templated arm of the glyph-template race: the opaque
             // alpha the templates blend by is 8-bit at any color depth.
@@ -4830,7 +4865,13 @@ fn encode_f32_lossless_rgba(
             &mut w,
         );
     }
-    encode_frame_lossless_float(&image3s, alpha.as_ref(), config.num_threads, &mut w);
+    encode_frame_lossless_float(
+        &image3s,
+        alpha.as_ref(),
+        config.num_threads,
+        config.parallel.clone(),
+        &mut w,
+    );
     let codestream = w.into_bytes();
     let alpha_bits_md = if has_alpha { 32 } else { 0 };
     let gain_map = encode_gain_map(config)?;
@@ -4895,7 +4936,8 @@ fn encode_float_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::F32 {
                 data: input,
@@ -4923,7 +4965,8 @@ fn encode_float_rgba(
             .with_orientation(config.orientation)
             .with_color_encoding(config.color_encoding)
             .with_intensity_target(config.intensity_target)
-            .with_num_threads(config.num_threads);
+            .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
         encode_samples_lossy(
             Samples::F32 {
                 data: input,
@@ -4973,7 +5016,8 @@ fn encode_float_gray(
         .with_orientation(config.orientation)
         .with_color_encoding(config.color_encoding)
         .with_intensity_target(config.intensity_target)
-        .with_num_threads(config.num_threads);
+        .with_num_threads(config.num_threads)
+            .with_parallel(config.parallel.clone());
     encode_samples_lossy(
         Samples::F32 {
             data: luma,
@@ -5466,6 +5510,7 @@ fn encode_lossless_planes(
         },
         config.patches,
         config.num_threads,
+        config.parallel.clone(),
         &mut w,
     );
     // The integer-upscaled part of a mixed image as a cell layer (see
@@ -5493,7 +5538,8 @@ fn encode_lossless_planes(
         layered.write(8, CODESTREAM_MARKER as u64);
         write_size_header(width, height, &mut layered);
         write_metadata(Some(&base_alpha), Some(&layer_kernel), &mut layered);
-        let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads);
+        let pool = crate::thread_pool::ThreadPool::new_lossless(config.num_threads)
+        .with_runner(config.parallel.clone());
         let mut scratch = Box::new(CoderScratch::lossless());
         crate::lossless::encode_frame_lossless_base(
             &base,
@@ -6182,9 +6228,25 @@ mod tests {
     #[test]
     fn srgb_linearization_uses_requested_threads() {
         use std::collections::HashSet;
-        use std::sync::{Barrier, Mutex};
+        use std::sync::{Arc, Barrier, Mutex};
 
-        let config = EncodeConfig::default().with_num_threads(4);
+        /// A test host: every lane gets a thread of its own for the length of the call. Without one the lanes run in order and the
+        /// barrier below would wait forever.
+        struct Threads;
+
+        impl crate::Parallel for Threads {
+            fn run(&self, count: usize, job: &(dyn Fn(usize) + Sync)) {
+                std::thread::scope(|scope| {
+                    for index in 0..count {
+                        scope.spawn(move || job(index));
+                    }
+                });
+            }
+        }
+
+        let config = EncodeConfig::default()
+            .with_num_threads(4)
+            .with_parallel(Some(crate::SharedParallel(Arc::new(Threads))));
         let ctx = lossy_context(&config, 1.0, XybMatrix::SPEC, 1);
         let mut scratch = Box::<CoderScratch>::default();
         let mut image = Image3F::new(8, 4);
@@ -6199,10 +6261,10 @@ mod tests {
         assert_eq!(threads.into_inner().unwrap().len(), 4);
     }
 
+    /// The fork refuses a NaN quality with an error at every entry point (tests/recktek.rs); the mapping itself passes it on.
     #[test]
-    #[should_panic(expected = "quality must not be NaN")]
-    fn quality_nan_panics() {
-        let _ = distance_from_quality(f32::NAN);
+    fn quality_nan_stays_nan() {
+        assert!(distance_from_quality(f32::NAN).is_nan());
     }
 }
 
@@ -6941,7 +7003,7 @@ mod encode_smoke_tests {
         let rgba: Vec<u8> = (0..W * H)
             .flat_map(|i| {
                 let (x, y) = ((i % W) as f32 / W as f32, (i / W) as f32 / H as f32);
-                let bump = (x * std::f32::consts::PI).sin() * (y * std::f32::consts::PI).sin();
+                let bump = (x * std::f32::consts::PI).sin_lm() * (y * std::f32::consts::PI).sin_lm();
                 [0, 0, 0, (51.0 * bump).round() as u8]
             })
             .collect();
@@ -7345,3 +7407,6 @@ mod lossy_alpha_tests {
         );
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

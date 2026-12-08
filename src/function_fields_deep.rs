@@ -449,7 +449,7 @@ mod tests {
                     0
                 } else {
                     let noise = f64::from(state % 5) - 2.0;
-                    let value = max * (-((r - 0.15) / 0.2).powi(2)).exp() + noise * max / 4096.0;
+                    let value = max * (-((r - 0.15) / 0.2).powi(2)).exp_lm() + noise * max / 4096.0;
                     value.round().clamp(0.0, max) as u16
                 }
             })
@@ -495,3 +495,6 @@ mod tests {
         }
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;

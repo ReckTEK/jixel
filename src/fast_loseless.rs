@@ -66,10 +66,13 @@ pub struct FlMeta {
     pub exif: Option<Vec<u8>>,
     /// XMP packet, embedded unchanged via an uncompressed `xml ` container box.
     pub xmp: Option<Vec<u8>>,
-    /// Worker-thread count (default: available parallelism). Output is
-    /// byte-identical for every count; images of a single 256x256 group
-    /// always encode on the calling thread.
+    /// Most lanes the work is split into (default 1). No thread is started:
+    /// lanes run on the threads lent through [`Self::parallel`], or in order
+    /// on the calling thread without it. Output is byte-identical for every
+    /// count.
     pub num_threads: usize,
+    /// Threads lent by the host (see [`crate::Parallel`]); none by default.
+    pub parallel: Option<crate::SharedParallel>,
 }
 impl Default for FlMeta {
     fn default() -> Self {
@@ -84,7 +87,8 @@ impl Default for FlMeta {
             icc: None,
             exif: None,
             xmp: None,
-            num_threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
+            num_threads: 1,
+            parallel: None,
         }
     }
 }
@@ -116,9 +120,14 @@ impl FlMeta {
             ..Self::default()
         }
     }
-    /// Set the worker-thread count (see [`FlMeta::num_threads`]).
+    /// Set the most lanes the work is split into (see [`FlMeta::num_threads`]).
     pub fn with_num_threads(mut self, n: usize) -> Self {
         self.num_threads = n;
+        self
+    }
+    /// Lend threads to the encode (see [`FlMeta::parallel`]).
+    pub fn with_parallel(mut self, parallel: Option<crate::SharedParallel>) -> Self {
+        self.parallel = parallel;
         self
     }
     /// Display-P3 (P3 primaries, sRGB transfer).
@@ -1188,7 +1197,7 @@ fn fl_pool(w: usize, h: usize, meta: &FlMeta) -> ThreadPool {
     } else {
         meta.num_threads.clamp(1, groups)
     };
-    ThreadPool::new_lossless(threads)
+    ThreadPool::new_lossless(threads).with_runner(meta.parallel.clone())
 }
 
 /// Assemble the JXL codestream from pre-built i32 planes. Shared by both entries.

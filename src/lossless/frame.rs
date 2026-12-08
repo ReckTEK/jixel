@@ -136,9 +136,10 @@ pub(crate) fn encode_frame_lossless(
     settings: LosslessSettings,
     patches: bool,
     num_threads: usize,
+    parallel: Option<crate::SharedParallel>,
     writer: &mut BitWriter,
 ) {
-    let pool = ThreadPool::new_lossless(num_threads);
+    let pool = ThreadPool::new_lossless(num_threads).with_runner(parallel);
     let mut scratch = Box::new(CoderScratch::lossless());
     FrameCoder {
         settings,

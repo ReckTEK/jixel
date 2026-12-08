@@ -764,6 +764,7 @@ mod tests {
                 ),
                 true,
                 threads,
+                None,
                 &mut w,
             );
             w.into_bytes()

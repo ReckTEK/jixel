@@ -483,7 +483,7 @@ impl Srgb8 {
                 *bound = (if encoded <= 0.04045 {
                     encoded / 12.92
                 } else {
-                    ((encoded + 0.055) / 1.055).powf(2.4)
+                    ((encoded + 0.055) / 1.055).powf_lm(2.4)
                 }) as f32;
             }
             let guess = std::array::from_fn(|i| {
@@ -875,3 +875,6 @@ mod tests {
         ));
     }
 }
+
+#[allow(unused_imports)]
+use crate::lm::Lm as _;
